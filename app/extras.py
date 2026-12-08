@@ -51,8 +51,9 @@ def extras_html() -> str:
     parts.append('</div>')
     if ga or pub:
         cfg = json.dumps({"ga": ga, "pub": pub, "slot": slot})
-        parts.append('<div id="consent"><div class="in"><p>Сайт використовує Google Analytics (статистика відвідувань) '
-                     'та Google AdSense (реклама), які зберігають cookie. Дозволити?</p>'
+        names = " та ".join(n for n, on in (("Google Analytics", ga), ("Google AdSense", pub)) if on)
+        verb = "які зберігають" if (ga and pub) else "який зберігає"
+        parts.append(f'<div id="consent"><div class="in"><p>Сайт використовує {names}, {verb} cookie. Дозволити?</p>'
                      '<button class="y" id="c_yes">Дозволити</button><button id="c_no">Відмовитись</button></div></div>')
         parts.append("<script>(function(){var C=" + cfg + ",K='eti_consent',v=null;"
                      "try{v=localStorage.getItem(K)}catch(e){}"
