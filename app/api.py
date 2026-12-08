@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, Query
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
 from .admin import make_router as make_admin_router
 from .db import Repo, load_config, load_seed
@@ -46,6 +46,11 @@ def healthz():
 @app.get("/", response_class=HTMLResponse)
 def index():
     return render_index(ROOT / "app" / "static" / "index.html")
+
+
+@app.get("/privacy", response_class=FileResponse)
+def privacy():
+    return FileResponse(ROOT / "app" / "static" / "privacy.html")
 
 
 @app.get("/ads.txt", response_class=PlainTextResponse)

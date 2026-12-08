@@ -48,12 +48,12 @@ def extras_html() -> str:
     if pub and slot:
         parts.append(f'<div class="xad"><ins class="adsbygoogle" style="display:block" data-ad-client="{pub}" '
                      f'data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>')
-    parts.append('</div>')
+    parts.append('<p class="sub"><a href="/privacy">Політика конфіденційності</a></p></div>')
     if ga or pub:
         cfg = json.dumps({"ga": ga, "pub": pub, "slot": slot})
         names = " та ".join(n for n, on in (("Google Analytics", ga), ("Google AdSense", pub)) if on)
         verb = "які зберігають" if (ga and pub) else "який зберігає"
-        parts.append(f'<div id="consent"><div class="in"><p>Сайт використовує {names}, {verb} cookie. Дозволити?</p>'
+        parts.append(f'<div id="consent"><div class="in"><p>Сайт використовує {names}, {verb} cookie. <a href="/privacy">Докладніше</a>. Дозволити?</p>'
                      '<button class="y" id="c_yes">Дозволити</button><button id="c_no">Відмовитись</button></div></div>')
         parts.append("<script>(function(){var C=" + cfg + ",K='eti_consent',v=null;"
                      "try{v=localStorage.getItem(K)}catch(e){}"

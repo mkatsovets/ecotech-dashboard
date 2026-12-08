@@ -269,3 +269,11 @@ def test_extras_off_by_default_and_on_with_env(monkeypatch):
     assert extras.ads_txt().startswith("google.com, pub-1234567890123456, DIRECT")
     monkeypatch.setenv("GA_ID", '"></script><script>alert(1)')      # malformed id must never be injected
     assert "alert(1)" not in extras.extras_html()
+
+
+def test_privacy_page_served():
+    from fastapi.testclient import TestClient
+    from app.api import app
+    r = TestClient(app).get("/privacy")
+    assert r.status_code == 200 and "Політика конфіденційності" in r.text
+    assert "/privacy" in TestClient(app).get("/").text
