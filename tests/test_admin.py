@@ -260,7 +260,7 @@ def test_extras_off_by_default_and_on_with_env(monkeypatch):
     for k in ("GA_ID", "ADSENSE_CLIENT", "ADSENSE_SLOT"):
         monkeypatch.delenv(k, raising=False)
     html = extras.extras_html()
-    assert "send.monobank.ua/jar/" in html and "googletagmanager" not in html and 'id="consent"' not in html
+    assert "send.monobank.ua/jar/" in extras.donate_html() and "googletagmanager" not in html and 'id="consent"' not in html
     assert extras.ads_txt() == ""
     monkeypatch.setenv("GA_ID", "G-ABC123XYZ")
     monkeypatch.setenv("ADSENSE_CLIENT", "ca-pub-1234567890123456")

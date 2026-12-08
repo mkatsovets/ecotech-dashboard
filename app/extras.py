@@ -32,9 +32,6 @@ def ads_txt() -> str:
 
 def extras_html() -> str:
     ga, pub, slot = _env("GA_ID", _GA), _env("ADSENSE_CLIENT", _PUB), _env("ADSENSE_SLOT", _SLOT)
-    donate = os.environ.get("DONATE_URL", "").strip() or DEFAULT_DONATE
-    if not donate.startswith("https://"):
-        donate = DEFAULT_DONATE
     parts = [
         '<style>.xfoot{max-width:1200px;margin:24px auto;padding:0 16px;text-align:center}'
         '.donate{display:inline-block;padding:9px 16px;border-radius:999px;background:#ffdd00;color:#222;'
@@ -51,8 +48,7 @@ def extras_html() -> str:
     if pub and slot:
         parts.append(f'<div class="xad"><ins class="adsbygoogle" style="display:block" data-ad-client="{pub}" '
                      f'data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>')
-    parts.append(f'<a class="donate" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a>'
-                 '<p class="sub">Дашборд безкоштовний. Якщо він був корисним, можна пригостити кавою.</p></div>')
+    parts.append('</div>')
     if ga or pub:
         cfg = json.dumps({"ga": ga, "pub": pub, "slot": slot})
         parts.append('<div id="consent"><div class="in"><p>Сайт використовує Google Analytics (статистика відвідувань) '
@@ -76,5 +72,13 @@ def extras_html() -> str:
     return "\n".join(parts)
 
 
+def donate_html() -> str:
+    donate = os.environ.get("DONATE_URL", "").strip() or DEFAULT_DONATE
+    if not donate.startswith("https://"):
+        donate = DEFAULT_DONATE
+    return f'<a class="donate" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a>'
+
+
 def render_index(path: Path) -> str:
-    return path.read_text(encoding="utf-8").replace("<!--EXTRAS-->", extras_html(), 1)
+    return (path.read_text(encoding="utf-8").replace("<!--DONATE-->", donate_html(), 1)
+            .replace("<!--EXTRAS-->", extras_html(), 1))
