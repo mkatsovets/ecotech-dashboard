@@ -6,11 +6,12 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from .admin import make_router as make_admin_router
 from .db import Repo, load_config, load_seed
 from .fx import FxService
+from .extras import ads_txt, render_index
 from .service import build_dashboard
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +43,11 @@ def healthz():
     return {"status": "ok"}
 
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
 def index():
-    return FileResponse(ROOT / "app" / "static" / "index.html")
+    return render_index(ROOT / "app" / "static" / "index.html")
+
+
+@app.get("/ads.txt", response_class=PlainTextResponse)
+def ads():
+    return ads_txt()

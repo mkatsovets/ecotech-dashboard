@@ -253,3 +253,19 @@ def test_parse_image_guards(env):
     assert post().status_code == 422
     env.state["api_key"] = None
     assert post().status_code == 503
+
+
+def test_extras_off_by_default_and_on_with_env(monkeypatch):
+    from app import extras
+    for k in ("GA_ID", "ADSENSE_CLIENT", "ADSENSE_SLOT"):
+        monkeypatch.delenv(k, raising=False)
+    html = extras.extras_html()
+    assert "send.monobank.ua/jar/" in html and "googletagmanager" not in html and 'id="consent"' not in html
+    assert extras.ads_txt() == ""
+    monkeypatch.setenv("GA_ID", "G-ABC123XYZ")
+    monkeypatch.setenv("ADSENSE_CLIENT", "ca-pub-1234567890123456")
+    html = extras.extras_html()
+    assert "G-ABC123XYZ" in html and "ca-pub-1234567890123456" in html and 'id="consent"' in html
+    assert extras.ads_txt().startswith("google.com, pub-1234567890123456, DIRECT")
+    monkeypatch.setenv("GA_ID", '"></script><script>alert(1)')      # malformed id must never be injected
+    assert "alert(1)" not in extras.extras_html()

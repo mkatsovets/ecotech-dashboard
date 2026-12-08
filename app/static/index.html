@@ -325,5 +325,6 @@ $('reset').addEventListener('click',()=>{try{localStorage.removeItem('eti_inv')}
 (async()=>{const s=loadState(); if(s){$('amount').value=s.a||'';$('start').value=s.st||'';if(s.vd&&s.v){$('valuation').value=s.v;valDirty=true}if(s.sd&&s.s){$('share').value=s.s;shareDirty=true}}
   await load(!s);})();
 </script>
+<!--EXTRAS-->
 </body>
 </html>

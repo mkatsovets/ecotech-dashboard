@@ -81,3 +81,12 @@ what the admin has not touched.
 
 - SQLite means exactly one running instance (do not scale horizontally).
 - The page loads Plotly from the jsDelivr CDN; the browsers of the viewers need internet access.
+
+## Analytics, ads, donation (optional)
+
+Container variables (all off unless set; Google scripts load only after the visitor accepts the banner):
+- `GA_ID`: Google Analytics 4 measurement id (`G-XXXXXXXXXX`).
+- `ADSENSE_CLIENT`: AdSense publisher id (`ca-pub-...`); also serves `/ads.txt`. Without `ADSENSE_SLOT` AdSense auto ads are used.
+- `ADSENSE_SLOT`: id of a display ad unit placed above the footer.
+- `DONATE_URL`: donation link (default: the Monobank jar). The "Підтримати автора" button is always shown.
+AdSense usually needs your own domain (not a `*.jelastic.com` one) and an approved site.

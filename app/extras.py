@@ -1,0 +1,80 @@
+"""Optional page extras: Google Analytics, Google AdSense, cookie consent, donation button.
+
+Everything is configured by environment variables and is OFF unless set:
+  GA_ID             Google Analytics 4 measurement id, e.g. G-XXXXXXXXXX
+  ADSENSE_CLIENT    AdSense publisher id, e.g. ca-pub-1234567890123456
+  ADSENSE_SLOT      (optional) ad unit id of a display unit; without it AdSense auto ads are used
+  DONATE_URL        donation jar link (default: the Monobank jar)
+Google scripts are loaded only AFTER the visitor accepts them in the consent banner.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+DEFAULT_DONATE = "https://send.monobank.ua/jar/94zSsnX2rm"
+_GA = re.compile(r"^G-[A-Z0-9]{4,20}$")
+_PUB = re.compile(r"^ca-pub-\d{10,20}$")
+_SLOT = re.compile(r"^\d{6,20}$")
+
+
+def _env(name: str, pattern: re.Pattern | None = None) -> str:
+    v = os.environ.get(name, "").strip()
+    return v if v and (pattern is None or pattern.match(v)) else ""   # a malformed id is ignored, never injected
+
+
+def ads_txt() -> str:
+    pub = _env("ADSENSE_CLIENT", _PUB)
+    return f"google.com, pub-{pub[len('ca-pub-'):]}, DIRECT, f08c47fec0942fa0\n" if pub else ""
+
+
+def extras_html() -> str:
+    ga, pub, slot = _env("GA_ID", _GA), _env("ADSENSE_CLIENT", _PUB), _env("ADSENSE_SLOT", _SLOT)
+    donate = os.environ.get("DONATE_URL", "").strip() or DEFAULT_DONATE
+    if not donate.startswith("https://"):
+        donate = DEFAULT_DONATE
+    parts = [
+        '<style>.xfoot{max-width:1200px;margin:24px auto;padding:0 16px;text-align:center}'
+        '.donate{display:inline-block;padding:9px 16px;border-radius:999px;background:#ffdd00;color:#222;'
+        'font-weight:600;text-decoration:none;border:1px solid #e6c700}'
+        '.xfoot .sub{margin:8px 0 0}.xad{margin:16px auto;min-height:90px;text-align:center}'
+        '#consent{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--card,#fff);color:var(--ink,#111);'
+        'border-top:1px solid var(--line,#ddd);padding:12px 16px;display:none;font-size:13px;'
+        'box-shadow:0 -2px 10px rgba(0,0,0,.12)}#consent .in{max-width:1200px;margin:auto;display:flex;gap:12px;'
+        'align-items:center;flex-wrap:wrap}#consent p{margin:0;flex:1 1 320px}#consent button{padding:7px 14px;'
+        'border-radius:8px;border:1px solid var(--line,#ccc);background:var(--card,#fff);color:inherit;cursor:pointer;font:inherit}'
+        '#consent button.y{background:var(--accent,#1a7f5a);border-color:var(--accent,#1a7f5a);color:#fff}</style>',
+        '<div class="xfoot">',
+    ]
+    if pub and slot:
+        parts.append(f'<div class="xad"><ins class="adsbygoogle" style="display:block" data-ad-client="{pub}" '
+                     f'data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>')
+    parts.append(f'<a class="donate" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a>'
+                 '<p class="sub">Дашборд безкоштовний. Якщо він був корисним, можна пригостити кавою.</p></div>')
+    if ga or pub:
+        cfg = json.dumps({"ga": ga, "pub": pub, "slot": slot})
+        parts.append('<div id="consent"><div class="in"><p>Сайт використовує Google Analytics (статистика відвідувань) '
+                     'та Google AdSense (реклама), які зберігають cookie. Дозволити?</p>'
+                     '<button class="y" id="c_yes">Дозволити</button><button id="c_no">Відмовитись</button></div></div>')
+        parts.append("<script>(function(){var C=" + cfg + ",K='eti_consent',v=null;"
+                     "try{v=localStorage.getItem(K)}catch(e){}"
+                     "function ld(src,cb,attrs){var s=document.createElement('script');s.async=true;s.src=src;"
+                     "for(var k in(attrs||{}))s.setAttribute(k,attrs[k]);if(cb)s.onload=cb;document.head.appendChild(s)}"
+                     "function on(){"
+                     "if(C.ga){window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};"
+                     "gtag('js',new Date());gtag('config',C.ga,{anonymize_ip:true});"
+                     "ld('https://www.googletagmanager.com/gtag/js?id='+C.ga)}"
+                     "if(C.pub){ld('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+C.pub,function(){"
+                     "try{if(C.slot){(adsbygoogle=window.adsbygoogle||[]).push({})}}catch(e){}},{crossorigin:'anonymous'})}}"
+                     "var b=document.getElementById('consent');"
+                     "if(v==='yes')on();else if(v!=='no')b.style.display='block';"
+                     "function set(x){try{localStorage.setItem(K,x)}catch(e){}b.style.display='none';if(x==='yes')on()}"
+                     "document.getElementById('c_yes').onclick=function(){set('yes')};"
+                     "document.getElementById('c_no').onclick=function(){set('no')}})();</script>")
+    return "\n".join(parts)
+
+
+def render_index(path: Path) -> str:
+    return path.read_text(encoding="utf-8").replace("<!--EXTRAS-->", extras_html(), 1)
