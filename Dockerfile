@@ -7,6 +7,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     ECOTECH_DB=/data/ecotech.db \
     PORT=80
 
+# Settings the operator fills in (V/AM lists image variables, so they are visible there). Empty = feature off.
+ENV ADMIN_PASSWORD="" \
+    ANTHROPIC_API_KEY="" \
+    GA_ID="" \
+    ADSENSE_CLIENT="" \
+    ADSENSE_SLOT="" \
+    DONATE_URL=""
+
 WORKDIR /app
 
 COPY requirements.txt .

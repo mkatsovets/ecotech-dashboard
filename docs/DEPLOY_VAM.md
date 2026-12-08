@@ -90,3 +90,7 @@ Container variables (all off unless set; Google scripts load only after the visi
 - `ADSENSE_SLOT`: id of a display ad unit placed above the footer.
 - `DONATE_URL`: donation link (default: the Monobank jar). The "Підтримати автора" button is always shown.
 AdSense usually needs your own domain (not a `*.jelastic.com` one) and an approved site.
+
+All of these variables are declared empty in the image (`ENV ... =""`), so V/AM lists them under Variables
+after the first deploy: just fill in the values. Empty means the feature is off. A variable already
+created by hand keeps its value.
