@@ -285,3 +285,11 @@ def test_adsense_meta_tag(monkeypatch):
     assert extras.head_html() == ""
     monkeypatch.setenv("ADSENSE_CLIENT", "ca-pub-6260420751143236")
     assert extras.head_html() == '<meta name="google-adsense-account" content="ca-pub-6260420751143236">'
+
+
+def test_google_consent_mode_has_no_own_banner(monkeypatch):
+    from app import extras
+    monkeypatch.setenv("GA_ID", "G-ABC123XYZ")
+    monkeypatch.setenv("CONSENT_MODE", "google")
+    html = extras.extras_html()
+    assert 'id="consent"' not in html and "'consent','default'" in html and '"DE"' in html

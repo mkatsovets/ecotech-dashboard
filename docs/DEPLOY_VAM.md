@@ -94,3 +94,7 @@ AdSense usually needs your own domain (not a `*.jelastic.com` one) and an approv
 All of these variables are declared empty in the image (`ENV ... =""`), so V/AM lists them under Variables
 after the first deploy: just fill in the values. Empty means the feature is off. A variable already
 created by hand keeps its value.
+
+`CONSENT_MODE`: empty = our own cookie banner (default). `google` = no own banner; set up Google's consent
+message in AdSense (Privacy & messaging, EEA/UK only) and tags stay denied for EEA/UK until the visitor answers.
+Switch only after AdSense has approved the site.
