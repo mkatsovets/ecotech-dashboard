@@ -277,3 +277,11 @@ def test_privacy_page_served():
     r = TestClient(app).get("/privacy")
     assert r.status_code == 200 and "Політика конфіденційності" in r.text
     assert "/privacy" in TestClient(app).get("/").text
+
+
+def test_adsense_meta_tag(monkeypatch):
+    from app import extras
+    monkeypatch.delenv("ADSENSE_CLIENT", raising=False)
+    assert extras.head_html() == ""
+    monkeypatch.setenv("ADSENSE_CLIENT", "ca-pub-6260420751143236")
+    assert extras.head_html() == '<meta name="google-adsense-account" content="ca-pub-6260420751143236">'

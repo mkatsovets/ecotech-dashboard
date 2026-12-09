@@ -80,6 +80,13 @@ def donate_html() -> str:
     return f'<a class="donate" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a>'
 
 
+def head_html() -> str:
+    """Site-ownership meta tag for AdSense: loads nothing, so it needs no consent."""
+    pub = _env("ADSENSE_CLIENT", _PUB)
+    return f'<meta name="google-adsense-account" content="{pub}">' if pub else ""
+
+
 def render_index(path: Path) -> str:
-    return (path.read_text(encoding="utf-8").replace("<!--DONATE-->", donate_html(), 1)
+    return (path.read_text(encoding="utf-8").replace("<!--HEAD-->", head_html(), 1)
+            .replace("<!--DONATE-->", donate_html(), 1)
             .replace("<!--EXTRAS-->", extras_html(), 1))
