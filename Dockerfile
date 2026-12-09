@@ -13,6 +13,7 @@ ENV ADMIN_PASSWORD="" \
     GA_ID="" \
     ADSENSE_CLIENT="" \
     ADSENSE_SLOT="" \
+    CONSENT_MODE="" \
     DONATE_URL=""
 
 WORKDIR /app

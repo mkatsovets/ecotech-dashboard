@@ -4,6 +4,7 @@ Everything is configured by environment variables and is OFF unless set:
   GA_ID             Google Analytics 4 measurement id, e.g. G-XXXXXXXXXX
   ADSENSE_CLIENT    AdSense publisher id, e.g. ca-pub-1234567890123456
   ADSENSE_SLOT      (optional) ad unit id of a display unit; without it AdSense auto ads are used
+  CONSENT_MODE      empty = own consent banner; "google" = no banner, Google's EEA/UK consent message
   DONATE_URL        donation jar link (default: the Monobank jar)
 Google scripts are loaded only AFTER the visitor accepts them in the consent banner.
 """
@@ -15,6 +16,7 @@ import re
 from pathlib import Path
 
 DEFAULT_DONATE = "https://send.monobank.ua/jar/94zSsnX2rm"
+EEA = ["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE","IS","LI","NO","GB","CH"]
 _GA = re.compile(r"^G-[A-Z0-9]{4,20}$")
 _PUB = re.compile(r"^ca-pub-\d{10,20}$")
 _SLOT = re.compile(r"^\d{6,20}$")
@@ -49,7 +51,22 @@ def extras_html() -> str:
         parts.append(f'<div class="xad"><ins class="adsbygoogle" style="display:block" data-ad-client="{pub}" '
                      f'data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>')
     parts.append('<p class="sub"><a href="/privacy">Політика конфіденційності</a></p></div>')
-    if ga or pub:
+    if (ga or pub) and os.environ.get("CONSENT_MODE", "").strip().lower() == "google":
+        # Google's own consent message (AdSense -> Privacy & messaging) is shown to EEA/UK visitors only.
+        # Until they answer, Google tags stay denied there; elsewhere they run at once.
+        cfg = json.dumps({"ga": ga, "pub": pub, "slot": slot, "eea": EEA})
+        parts.append("<script>(function(){var C=" + cfg + ";window.dataLayer=window.dataLayer||[];"
+                     "window.gtag=function(){dataLayer.push(arguments)};"
+                     "gtag('consent','default',{ad_storage:'denied',analytics_storage:'denied',ad_user_data:'denied',"
+                     "ad_personalization:'denied',region:C.eea,wait_for_update:500});"
+                     "function ld(src,cb,attrs){var s=document.createElement('script');s.async=true;s.src=src;"
+                     "for(var k in(attrs||{}))s.setAttribute(k,attrs[k]);if(cb)s.onload=cb;document.head.appendChild(s)}"
+                     "if(C.ga){gtag('js',new Date());gtag('config',C.ga);"
+                     "ld('https://www.googletagmanager.com/gtag/js?id='+C.ga)}"
+                     "if(C.pub){ld('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+C.pub,function(){"
+                     "try{if(C.slot){(adsbygoogle=window.adsbygoogle||[]).push({})}}catch(e){}},{crossorigin:'anonymous'})}"
+                     "})();</script>")
+    elif ga or pub:
         cfg = json.dumps({"ga": ga, "pub": pub, "slot": slot})
         names = " та ".join(n for n, on in (("Google Analytics", ga), ("Google AdSense", pub)) if on)
         verb = "які зберігають" if (ga and pub) else "який зберігає"
