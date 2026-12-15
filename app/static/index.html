@@ -30,7 +30,7 @@ h1{font-size:22px;margin:0 0 2px} h2{font-size:16px;margin:28px 0 10px}
 .controls input{padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;width:150px}
 .controls button{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
 .fxsw{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.fxsw button{padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink2);cursor:pointer;font:inherit;font-size:12px}.fxsw button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.exp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 -6px;font-size:13px;color:var(--ink2)}.exp a{padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;background:var(--card)}.exp a:hover{border-color:var(--accent)}.exp a.x{background:var(--accent);border-color:var(--accent);color:#fff}
+.h2x{display:flex;align-items:center;gap:10px}.dl{font-size:12px;font-weight:500;padding:2px 9px;border:1px solid var(--line);border-radius:999px;color:var(--ink2);text-decoration:none;background:var(--card)}.dl:hover{border-color:var(--accent);color:var(--accent)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .kpi .l{font-size:12px;color:var(--muted)} .kpi .v{font-size:24px;font-weight:650;margin:2px 0}
 .kpi .s{font-size:12px;color:var(--ink2)}
@@ -91,8 +91,7 @@ ol.steps{margin:0 0 10px;padding-left:20px} ol.steps li{margin:0 0 8px}
   </div>
   <p class="note" id="forecast_note"></p>
 
-  <div class="exp" id="exp"></div>
-  <h2>Таблиця кварталів</h2>
+  <h2 class="h2x">Таблиця кварталів <a class="dl" data-t="quarters" title="Завантажити таблицю в Excel">⬇ Excel</a></h2>
   <div class="card scroll"><table id="t_q"></table></div>
   <p class="note"><b>Суми.</b> Загальний дохід − операційні витрати − податок на прибуток = база виплат; база = пул інвесторів + винагорода Управляючої компанії. «Разом нараховано» = гроші + борг УкрЕнерго (борг виплачується пізніше окремо).</p>
   <p class="note"><b>Дохідності.</b> У розділі «Розподіл бази» — за методикою компанії: база переводиться в долари за курсом НБУ на дату звіту, річна дохідність = база в $ × 365 / днів / вартість проєкту. У розділі «Ваша частка» — наші розрахунки: ваша виплата в доларах за курсом Приватбанку на дату виплати (за ним інвестори купували долари), віднесена до суми вашого внеску.</p>
@@ -100,11 +99,11 @@ ol.steps{margin:0 0 10px;padding-left:20px} ol.steps li{margin:0 0 8px}
 
   <details id="method" class="method"><summary>Як рахується оцінка майбутніх періодів</summary><div class="card" id="assump"></div></details>
 
-  <h2>Виплати (фактичні)</h2>
+  <h2 class="h2x">Виплати (фактичні) <a class="dl" data-t="payments" title="Завантажити таблицю в Excel">⬇ Excel</a></h2>
   <div class="card scroll"><table id="t_pay"></table></div>
   <p class="note">Курс для перерахунку в $ — Приватбанк (конвертація за картками, «продаж») на дату виплати. Розрахунки компанії (шкала розподілу, дохідність проєкту) рахуються за курсом НБУ зі звітів.</p>
 
-  <h2>Звіти кооператива</h2>
+  <h2 class="h2x">Звіти кооператива <a class="dl" data-t="reports" title="Завантажити таблицю в Excel">⬇ Excel</a></h2>
   <div class="card scroll"><table id="t_rep"></table></div>
   <p class="note">Загальний дохід − усього витрат − податок на прибуток = база виплат. Донарахований податок — повернення раніше утриманого податку у складі доходу.</p>
 
@@ -138,8 +137,7 @@ async function load(first){
   if(valDirty && $('valuation').value) p.set('valuation',$('valuation').value);
   const r=await fetch('/api/dashboard?'+p); if(!r.ok){$('warn').textContent='Помилка даних: '+r.status;return}
   D=await r.json();
-  (()=>{const q=p.toString(),u=(f,t)=>'/api/export?fmt='+f+(t?'&table='+t:'')+(q?'&'+q:'');
-    $('exp').innerHTML='Завантажити: <a class="x" href="'+u('xlsx')+'">Excel (усі таблиці)</a> CSV: <a href="'+u('csv','payments')+'">виплати</a><a href="'+u('csv','quarters')+'">квартали</a><a href="'+u('csv','reports')+'">звіти</a>'})();
+  document.querySelectorAll('a.dl').forEach(a=>a.href='/api/export?table='+a.dataset.t+(p.toString()?'&'+p.toString():''));
   if(first){ref=D.investor;}
   if(!$('amount').value||first){$('amount').value=D.investor.amount;$('start').value=D.investor.start;}
   if(!shareDirty) $('share').value=(D.investor.share*100).toFixed(6);

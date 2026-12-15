@@ -23,36 +23,42 @@ def site(monkeypatch):
 
 
 # --- export ----------------------------------------------------------------------------------------
-def test_export_xlsx_has_all_sheets(site):
+def _wb(site, query):
     from openpyxl import load_workbook
-    r = site.get("/api/export?fmt=xlsx")
+    r = site.get("/api/export" + query)
     assert r.status_code == 200 and "spreadsheetml" in r.headers["content-type"]
     assert ".xlsx" in r.headers["content-disposition"]
-    wb = load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["Виплати", "Квартали", "Звіти", "Про файл"]
-    assert wb["Виплати"].max_row >= 2 and wb["Квартали"].max_column >= 3
+    return load_workbook(io.BytesIO(r.content))
+
+
+def test_export_single_table(site):
+    wb = _wb(site, "?table=payments")
+    assert wb.sheetnames == ["Виплати", "Про файл"]
+    assert wb["Виплати"].max_row >= 2
     assert wb["Виплати"]["D2"].number_format == "#,##0.00"       # numbers stay numbers, not text
+    assert _wb(site, "?table=quarters").sheetnames == ["Квартали", "Про файл"]
+    assert _wb(site, "?table=reports").sheetnames == ["Звіти", "Про файл"]
 
 
-def test_export_csv_is_excel_friendly(site):
-    r = site.get("/api/export?fmt=csv&table=payments")
-    assert r.status_code == 200 and r.content.startswith(b"\xef\xbb\xbf")     # UTF-8 BOM
-    text = r.content.decode("utf-8-sig")
-    assert text.splitlines()[0].startswith("Період;Дата виплати;")
-    assert "," in text.splitlines()[1] and "." not in text.splitlines()[1].split(";")[3]   # decimal comma
+def test_export_all_tables_when_no_table_given(site):
+    assert _wb(site, "").sheetnames == ["Виплати", "Квартали", "Звіти", "Про файл"]
 
 
 def test_export_rejects_bad_params(site):
-    assert site.get("/api/export?fmt=exe").status_code == 422
-    assert site.get("/api/export?fmt=csv&table=secrets").status_code == 422
+    assert site.get("/api/export?table=secrets").status_code == 422
 
 
 def test_export_follows_investor_parameters(site):
-    from openpyxl import load_workbook
     def cash(amount):
-        wb = load_workbook(io.BytesIO(site.get(f"/api/export?fmt=xlsx&amount={amount}").content))
-        return wb["Виплати"]["D2"].value
+        return _wb(site, f"?table=payments&amount={amount}")["Виплати"]["D2"].value
     assert cash(50000) == pytest.approx(2 * cash(25000), rel=1e-6)
+
+
+def test_page_has_small_download_button_per_table(site):
+    html = site.get("/").text
+    for t in ("quarters", "payments", "reports"):
+        assert f'data-t="{t}"' in html
+    assert "fmt=csv" not in html
 
 
 # --- telegram ----------------------------------------------------------------------------------------

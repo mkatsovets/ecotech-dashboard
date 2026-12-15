@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, Response, HTMLResponse, PlainTextRes
 from .admin import make_router as make_admin_router
 from .db import Repo, load_config, load_seed
 from .fx import FxService
-from .export import to_csv, to_xlsx
+from .export import to_xlsx
 from .extras import ads_txt, render_index
 from .service import build_dashboard
 
@@ -39,21 +39,18 @@ def dashboard(amount: float | None = Query(None, gt=0, le=1e9),
 
 
 @app.get("/api/export")
-def export(fmt: str = Query("xlsx", pattern="^(xlsx|csv)$"),
-           table: str = Query("payments", pattern="^(payments|quarters|reports)$"),
+def export(table: str | None = Query(None, pattern="^(payments|quarters|reports)$"),
            amount: float | None = Query(None, gt=0, le=1e9),
            share: float | None = Query(None, gt=0, le=1),
            start: date | None = None,
            valuation: float | None = Query(None, ge=0, le=1e10)):
+    """Excel file with one table (or all tables when `table` is omitted)."""
     today = date.today()
     fx = FxService(repo, kind=cfg["fx"]["investor_kind"], today=today)
     D = build_dashboard(repo, fx, cfg, today, amount, share, start, valuation)
-    if fmt == "csv":
-        body, media, ext = to_csv(D, table), "text/csv; charset=utf-8", f"{table}.csv"
-    else:
-        body, ext = to_xlsx(D), f"{PROJECT}-{today.isoformat()}.xlsx"
-        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    return Response(body, media_type=media, headers={"Content-Disposition": f'attachment; filename="ecotech-{ext}"'})
+    name = f"ecotech-{table or 'all'}-{today.isoformat()}.xlsx"
+    return Response(to_xlsx(D, table), headers={"Content-Disposition": f'attachment; filename="{name}"'},
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @app.get("/healthz")

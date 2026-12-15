@@ -1,11 +1,10 @@
-"""Export of the dashboard tables to XLSX (all sheets) or CSV (one table).
+"""Export of the dashboard tables to XLSX (one table, or all of them).
 
 The tables are built from the same dict the page uses (`build_dashboard`), so the file always matches
 what the investor sees. Cell = (value, kind); kind is one of: text, int, uah, usd, pct, rate, date.
 """
 from __future__ import annotations
 
-import csv
 import io
 from datetime import date
 
@@ -81,30 +80,8 @@ def _reports(D: dict) -> list[list]:
 BUILDERS = {"payments": _payments, "quarters": _quarters, "reports": _reports}
 
 
-def to_csv(D: dict, table: str) -> bytes:
-    """UTF-8 with BOM and ';' so that Excel (Ukrainian locale) opens it correctly; decimal comma."""
-    buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
-    for row in BUILDERS[table](D):
-        out = []
-        for v, kind in row:
-            if v is None:
-                out.append("")
-            elif kind == "pct":
-                out.append(f"{v * 100:.2f}".replace(".", ","))
-            elif kind in ("uah", "usd"):
-                out.append(f"{v:.2f}".replace(".", ","))
-            elif kind in ("rate", "num"):
-                out.append(f"{v:.4f}".rstrip("0").rstrip(".").replace(".", ","))
-            elif kind == "date":
-                out.append(v.strftime("%d.%m.%Y") if hasattr(v, "strftime") else str(v))
-            else:
-                out.append(str(v))
-        w.writerow(out)
-    return buf.getvalue().encode("utf-8-sig")
-
-
-def to_xlsx(D: dict) -> bytes:
+def to_xlsx(D: dict, table: str | None = None) -> bytes:
+    """One workbook: the requested table (or all of them when `table` is None) plus a short note sheet."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
@@ -113,6 +90,8 @@ def to_xlsx(D: dict) -> bytes:
     wb = Workbook()
     wb.remove(wb.active)
     for key, title in TABLES.items():
+        if table and key != table:
+            continue
         ws = wb.create_sheet(title)
         for r, row in enumerate(BUILDERS[key](D), start=1):
             for c, (v, kind) in enumerate(row, start=1):
