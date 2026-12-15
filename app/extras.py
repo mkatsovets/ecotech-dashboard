@@ -97,7 +97,7 @@ def telegram_html() -> str:
     url = os.environ.get("TELEGRAM_CHANNEL_URL", "").strip()
     if not url.startswith("https://t.me/"):
         return ""
-    return f'<a class="donate tg" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">🔔 Отримувати сповіщення в Telegram</a>'
+    return f'<a class="donate tg" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">🔔 Сповіщати про нові звіти</a>'
 
 
 def donate_html() -> str:

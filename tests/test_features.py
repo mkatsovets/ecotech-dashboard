@@ -128,6 +128,6 @@ def test_social_card_falls_back_to_request_host(site, monkeypatch):
 
 def test_telegram_channel_button(site, monkeypatch):
     monkeypatch.setenv("TELEGRAM_CHANNEL_URL", "https://t.me/ecotech_news")
-    assert "Отримувати сповіщення в Telegram" in site.get("/").text
+    assert "Сповіщати про нові звіти" in site.get("/").text
     monkeypatch.setenv("TELEGRAM_CHANNEL_URL", "javascript:alert(1)")
-    assert "Отримувати сповіщення в Telegram" not in site.get("/").text
+    assert "Сповіщати про нові звіти" not in site.get("/").text
