@@ -105,7 +105,7 @@ Switch only after AdSense has approved the site.
   amount/share/date currently set on the page. Nothing to configure.
 - **Telegram channel (optional):** create a public channel and a bot, add the bot as a channel admin, then set
   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (`@channel_name`) and `TELEGRAM_CHANNEL_URL` (`https://t.me/channel_name`,
-  shows the "Новини в Telegram" button). In `/admin`, section 4 shows the message text for a report and sends it
+  shows the "Отримувати сповіщення в Telegram" button). In `/admin`, section 4 shows the message text for a report and sends it
   to the channel only when you press the button (confirmation dialog, written to the audit log).
 - **Social card:** `PUBLIC_URL` (for example `https://ecotech-dashboard.pp.ua`) is used in the Open Graph tags and
   in the link inside the Telegram message; without it the address of the request is used. The picture is

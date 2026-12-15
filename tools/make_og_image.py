@@ -7,7 +7,6 @@ W, H = 1200, 630
 FONT_DIR = Path("C:/Windows/Fonts")
 bold = ImageFont.truetype(str(FONT_DIR / "arialbd.ttf"), 76)
 reg = ImageFont.truetype(str(FONT_DIR / "arial.ttf"), 36)
-small = ImageFont.truetype(str(FONT_DIR / "arial.ttf"), 30)
 
 img = Image.new("RGB", (W, H), "#0f3d2e")
 d = ImageDraw.Draw(img)
@@ -26,5 +25,4 @@ d.text((70, 245), "Дашборд інвестора", font=bold, fill="#4fd1a0"
 d.text((70, 360), "Виплати, дохідність, прогноз", font=reg, fill="#d6efe5")
 d.text((70, 410), "наступного кварталу та розрахунок", font=reg, fill="#d6efe5")
 d.text((70, 460), "для вашої частки", font=reg, fill="#d6efe5")
-d.text((70, 560), "Накопичувачі енергії · Україна", font=small, fill="#8fc9b1")
 img.save(Path(__file__).resolve().parent.parent / "app" / "static" / "og.png", optimize=True)
