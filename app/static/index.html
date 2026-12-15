@@ -30,6 +30,7 @@ h1{font-size:22px;margin:0 0 2px} h2{font-size:16px;margin:28px 0 10px}
 .controls input{padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;width:150px}
 .controls button{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
 .fxsw{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.fxsw button{padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink2);cursor:pointer;font:inherit;font-size:12px}.fxsw button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.exp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 -6px;font-size:13px;color:var(--ink2)}.exp a{padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;background:var(--card)}.exp a:hover{border-color:var(--accent)}.exp a.x{background:var(--accent);border-color:var(--accent);color:#fff}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .kpi .l{font-size:12px;color:var(--muted)} .kpi .v{font-size:24px;font-weight:650;margin:2px 0}
 .kpi .s{font-size:12px;color:var(--ink2)}
@@ -90,6 +91,7 @@ ol.steps{margin:0 0 10px;padding-left:20px} ol.steps li{margin:0 0 8px}
   </div>
   <p class="note" id="forecast_note"></p>
 
+  <div class="exp" id="exp"></div>
   <h2>Таблиця кварталів</h2>
   <div class="card scroll"><table id="t_q"></table></div>
   <p class="note"><b>Суми.</b> Загальний дохід − операційні витрати − податок на прибуток = база виплат; база = пул інвесторів + винагорода Управляючої компанії. «Разом нараховано» = гроші + борг УкрЕнерго (борг виплачується пізніше окремо).</p>
@@ -136,6 +138,8 @@ async function load(first){
   if(valDirty && $('valuation').value) p.set('valuation',$('valuation').value);
   const r=await fetch('/api/dashboard?'+p); if(!r.ok){$('warn').textContent='Помилка даних: '+r.status;return}
   D=await r.json();
+  (()=>{const q=p.toString(),u=(f,t)=>'/api/export?fmt='+f+(t?'&table='+t:'')+(q?'&'+q:'');
+    $('exp').innerHTML='Завантажити: <a class="x" href="'+u('xlsx')+'">Excel (усі таблиці)</a> CSV: <a href="'+u('csv','payments')+'">виплати</a><a href="'+u('csv','quarters')+'">квартали</a><a href="'+u('csv','reports')+'">звіти</a>'})();
   if(first){ref=D.investor;}
   if(!$('amount').value||first){$('amount').value=D.investor.amount;$('start').value=D.investor.start;}
   if(!shareDirty) $('share').value=(D.investor.share*100).toFixed(6);

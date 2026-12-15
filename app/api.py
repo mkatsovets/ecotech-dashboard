@@ -5,12 +5,13 @@ import os
 from datetime import date
 from pathlib import Path
 
-from fastapi import FastAPI, Query
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
+from fastapi import FastAPI, Query, Request
+from fastapi.responses import FileResponse, Response, HTMLResponse, PlainTextResponse
 
 from .admin import make_router as make_admin_router
 from .db import Repo, load_config, load_seed
 from .fx import FxService
+from .export import to_csv, to_xlsx
 from .extras import ads_txt, render_index
 from .service import build_dashboard
 
@@ -37,6 +38,24 @@ def dashboard(amount: float | None = Query(None, gt=0, le=1e9),
     return build_dashboard(repo, fx, cfg, today, amount, share, start, valuation)
 
 
+@app.get("/api/export")
+def export(fmt: str = Query("xlsx", pattern="^(xlsx|csv)$"),
+           table: str = Query("payments", pattern="^(payments|quarters|reports)$"),
+           amount: float | None = Query(None, gt=0, le=1e9),
+           share: float | None = Query(None, gt=0, le=1),
+           start: date | None = None,
+           valuation: float | None = Query(None, ge=0, le=1e10)):
+    today = date.today()
+    fx = FxService(repo, kind=cfg["fx"]["investor_kind"], today=today)
+    D = build_dashboard(repo, fx, cfg, today, amount, share, start, valuation)
+    if fmt == "csv":
+        body, media, ext = to_csv(D, table), "text/csv; charset=utf-8", f"{table}.csv"
+    else:
+        body, ext = to_xlsx(D), f"{PROJECT}-{today.isoformat()}.xlsx"
+        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return Response(body, media_type=media, headers={"Content-Disposition": f'attachment; filename="ecotech-{ext}"'})
+
+
 @app.get("/healthz")
 def healthz():
     repo.conn.execute("SELECT 1")  # DB reachable
@@ -44,13 +63,18 @@ def healthz():
 
 
 @app.get("/", response_class=HTMLResponse)
-def index():
-    return render_index(ROOT / "app" / "static" / "index.html")
+def index(request: Request):
+    return render_index(ROOT / "app" / "static" / "index.html", str(request.base_url))
 
 
 @app.get("/privacy", response_class=FileResponse)
 def privacy():
     return FileResponse(ROOT / "app" / "static" / "privacy.html")
+
+
+@app.get("/og.png")
+def og_image():
+    return FileResponse(ROOT / "app" / "static" / "og.png", media_type="image/png")
 
 
 @app.get("/ads.txt", response_class=PlainTextResponse)

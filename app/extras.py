@@ -5,11 +5,14 @@ Everything is configured by environment variables and is OFF unless set:
   ADSENSE_CLIENT    AdSense publisher id, e.g. ca-pub-1234567890123456
   ADSENSE_SLOT      (optional) ad unit id of a display unit; without it AdSense auto ads are used
   CONSENT_MODE      empty = own consent banner; "google" = no banner, Google's EEA/UK consent message
+  TELEGRAM_CHANNEL_URL  https://t.me/... link shown as a button (optional)
+  PUBLIC_URL        public address, e.g. https://ecotech-dashboard.pp.ua (links in social cards and Telegram)
   DONATE_URL        donation jar link (default: the Monobank jar)
 Google scripts are loaded only AFTER the visitor accepts them in the consent banner.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -90,20 +93,41 @@ def extras_html() -> str:
     return "\n".join(parts)
 
 
+def telegram_html() -> str:
+    url = os.environ.get("TELEGRAM_CHANNEL_URL", "").strip()
+    if not url.startswith("https://t.me/"):
+        return ""
+    return f'<a class="donate tg" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">🔔 Новини в Telegram</a>'
+
+
 def donate_html() -> str:
     donate = os.environ.get("DONATE_URL", "").strip() or DEFAULT_DONATE
     if not donate.startswith("https://"):
         donate = DEFAULT_DONATE
-    return f'<a class="donate" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a>'
+    return (f'<div class="btns">{telegram_html()}'
+            f'<a class="donate" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a></div>')
 
 
-def head_html() -> str:
-    """Site-ownership meta tag for AdSense: loads nothing, so it needs no consent."""
+def head_html(base_url: str = "") -> str:
+    """Head extras: the AdSense ownership tag (loads nothing, so needs no consent) and the
+    Open Graph / Twitter card tags that make a shared link show a title, text and picture."""
     pub = _env("ADSENSE_CLIENT", _PUB)
-    return f'<meta name="google-adsense-account" content="{pub}">' if pub else ""
+    out = [f'<meta name="google-adsense-account" content="{pub}">'] if pub else []
+    base = (os.environ.get("PUBLIC_URL", "").strip() or base_url).rstrip("/")
+    if base.startswith(("http://", "https://")):
+        title = "Екотек Інвест: дашборд інвестора"
+        desc = "Виплати, дохідність і прогноз наступного кварталу кооперативу Екотек Інвест та розрахунок для вашої частки."
+        for k, v in (("og:type", "website"), ("og:site_name", "Екотек Інвест"), ("og:locale", "uk_UA"),
+                     ("og:title", title), ("og:description", desc), ("og:url", base + "/"),
+                     ("og:image", base + "/og.png"), ("og:image:width", "1200"), ("og:image:height", "630")):
+            out.append(f'<meta property="{k}" content="{html.escape(v, quote=True)}">')
+        for k, v in (("twitter:card", "summary_large_image"), ("twitter:title", title), ("twitter:description", desc),
+                     ("twitter:image", base + "/og.png"), ("description", desc)):
+            out.append(f'<meta name="{k}" content="{html.escape(v, quote=True)}">')
+    return "\n".join(out)
 
 
-def render_index(path: Path) -> str:
-    return (path.read_text(encoding="utf-8").replace("<!--HEAD-->", head_html(), 1)
+def render_index(path: Path, base_url: str = "") -> str:
+    return (path.read_text(encoding="utf-8").replace("<!--HEAD-->", head_html(base_url), 1)
             .replace("<!--DONATE-->", donate_html(), 1)
             .replace("<!--EXTRAS-->", extras_html(), 1))
