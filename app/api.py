@@ -44,11 +44,11 @@ def export(table: str | None = Query(None, pattern="^(payments|quarters|reports)
            share: float | None = Query(None, gt=0, le=1),
            start: date | None = None,
            valuation: float | None = Query(None, ge=0, le=1e10)):
-    """Excel file with one table (or all tables when `table` is omitted)."""
+    """One Excel workbook with all tables; `table` only picks the sheet that opens first."""
     today = date.today()
     fx = FxService(repo, kind=cfg["fx"]["investor_kind"], today=today)
     D = build_dashboard(repo, fx, cfg, today, amount, share, start, valuation)
-    name = f"ecotech-{table or 'all'}-{today.isoformat()}.xlsx"
+    name = f"ecotech-{PROJECT}-{today.isoformat()}.xlsx"
     return Response(to_xlsx(D, table), headers={"Content-Disposition": f'attachment; filename="{name}"'},
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 

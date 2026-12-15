@@ -101,7 +101,8 @@ Switch only after AdSense has approved the site.
 
 ## Export, Telegram channel, social card
 
-- **Export:** the buttons above the quarter table download Excel (all tables) or CSV (one table) for the
+- **Export:** the small "Excel" button next to each table heading downloads one workbook with all tables
+  (the same file every time); the sheet of the table whose button was pressed opens first. It uses the
   amount/share/date currently set on the page. Nothing to configure.
 - **Telegram channel (optional):** create a public channel and a bot, add the bot as a channel admin, then set
   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (`@channel_name`) and `TELEGRAM_CHANNEL_URL` (`https://t.me/channel_name`,

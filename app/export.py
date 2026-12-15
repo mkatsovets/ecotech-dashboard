@@ -1,4 +1,4 @@
-"""Export of the dashboard tables to XLSX (one table, or all of them).
+"""Export of the dashboard tables to one XLSX workbook (every table on its own sheet).
 
 The tables are built from the same dict the page uses (`build_dashboard`), so the file always matches
 what the investor sees. Cell = (value, kind); kind is one of: text, int, uah, usd, pct, rate, date.
@@ -80,8 +80,8 @@ def _reports(D: dict) -> list[list]:
 BUILDERS = {"payments": _payments, "quarters": _quarters, "reports": _reports}
 
 
-def to_xlsx(D: dict, table: str | None = None) -> bytes:
-    """One workbook: the requested table (or all of them when `table` is None) plus a short note sheet."""
+def to_xlsx(D: dict, active: str | None = None) -> bytes:
+    """One workbook with every table and a short note sheet; `active` is the table whose sheet opens first."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
@@ -90,8 +90,6 @@ def to_xlsx(D: dict, table: str | None = None) -> bytes:
     wb = Workbook()
     wb.remove(wb.active)
     for key, title in TABLES.items():
-        if table and key != table:
-            continue
         ws = wb.create_sheet(title)
         for r, row in enumerate(BUILDERS[key](D), start=1):
             for c, (v, kind) in enumerate(row, start=1):
@@ -114,6 +112,11 @@ def to_xlsx(D: dict, table: str | None = None) -> bytes:
     ], start=1):
         meta.cell(row=i, column=1, value=line)
     meta.column_dimensions["A"].width = 110
+    for i, ws in enumerate(wb.worksheets):                 # exactly one selected tab (else Excel groups sheets)
+        ws.sheet_view.tabSelected = False
+    idx = list(TABLES).index(active) if active in TABLES else 0
+    wb.active = idx
+    wb.worksheets[idx].sheet_view.tabSelected = True
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

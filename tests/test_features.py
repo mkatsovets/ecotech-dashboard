@@ -31,17 +31,16 @@ def _wb(site, query):
     return load_workbook(io.BytesIO(r.content))
 
 
-def test_export_single_table(site):
+def test_export_is_one_workbook_opening_on_the_clicked_table(site):
+    names = ["Виплати", "Квартали", "Звіти", "Про файл"]
+    for table, sheet in (("payments", "Виплати"), ("quarters", "Квартали"), ("reports", "Звіти")):
+        wb = _wb(site, f"?table={table}")
+        assert wb.sheetnames == names                                  # the same file every time
+        assert wb.active.title == sheet                                # only the opening tab differs
+        assert [ws.title for ws in wb.worksheets if ws.sheet_view.tabSelected] == [sheet]
+    assert _wb(site, "").active.title == "Виплати"
     wb = _wb(site, "?table=payments")
-    assert wb.sheetnames == ["Виплати", "Про файл"]
-    assert wb["Виплати"].max_row >= 2
-    assert wb["Виплати"]["D2"].number_format == "#,##0.00"       # numbers stay numbers, not text
-    assert _wb(site, "?table=quarters").sheetnames == ["Квартали", "Про файл"]
-    assert _wb(site, "?table=reports").sheetnames == ["Звіти", "Про файл"]
-
-
-def test_export_all_tables_when_no_table_given(site):
-    assert _wb(site, "").sheetnames == ["Виплати", "Квартали", "Звіти", "Про файл"]
+    assert wb["Виплати"].max_row >= 2 and wb["Виплати"]["D2"].number_format == "#,##0.00"   # numbers, not text
 
 
 def test_export_rejects_bad_params(site):
