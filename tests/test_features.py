@@ -136,3 +136,12 @@ def test_telegram_channel_button(site, monkeypatch):
     assert "Сповіщати про нові звіти" in site.get("/").text
     monkeypatch.setenv("TELEGRAM_CHANNEL_URL", "javascript:alert(1)")
     assert "Сповіщати про нові звіти" not in site.get("/").text
+
+
+def test_favicon_everywhere(site):
+    for path in ("/", "/privacy"):
+        assert 'rel="icon" type="image/png" href="/logo.png"' in site.get(path).text, path
+    assert 'rel="icon" type="image/png" href="/logo.png"' in (ROOT / "app" / "static" / "admin.html").read_text(encoding="utf-8")
+    for path in ("/logo.png", "/favicon.ico"):
+        r = site.get(path)
+        assert r.status_code == 200 and r.content[:4] == b"\x89PNG"

@@ -69,6 +69,12 @@ def privacy():
     return FileResponse(ROOT / "app" / "static" / "privacy.html")
 
 
+@app.get("/logo.png")
+@app.get("/favicon.ico")
+def logo():
+    return FileResponse(ROOT / "app" / "static" / "logo.png", media_type="image/png")
+
+
 @app.get("/og.png")
 def og_image():
     return FileResponse(ROOT / "app" / "static" / "og.png", media_type="image/png")
