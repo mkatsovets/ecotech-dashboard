@@ -293,3 +293,78 @@ def test_google_consent_mode_has_no_own_banner(monkeypatch):
     monkeypatch.setenv("CONSENT_MODE", "google")
     html = extras.extras_html()
     assert 'id="consent"' not in html and "'consent','default'" in html and '"DE"' in html
+
+
+# --- login form and session cookie -----------------------------------------------------------------
+def _fresh(env):
+    return TestClient(env.client.app)                     # a browser with no cookies
+
+
+def test_login_page_for_anonymous_and_no_browser_dialog(env):
+    c = _fresh(env)
+    r = c.get("/admin")
+    assert r.status_code == 200 and 'action="/admin/login"' in r.text and "Cache-Control" in r.headers
+    r = c.get("/api/admin/data")
+    assert r.status_code == 401 and "www-authenticate" not in r.headers      # no native login dialog
+
+
+def test_login_sets_session_cookie_and_opens_admin(env):
+    c = _fresh(env)
+    r = c.post("/admin/login", content="username=admin&password=s3cret",
+               headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/admin"
+    cookie = r.headers["set-cookie"].lower()
+    assert "eti_admin=" in cookie and "httponly" in cookie and "samesite=strict" in cookie and "max-age=43200" in cookie
+    assert "s3cret" not in r.headers["set-cookie"]                           # the cookie never carries the password
+    assert "Адмінка: дані кооперативу" in c.get("/admin").text               # the admin page, not the login form
+    assert c.get("/api/admin/data").status_code == 200
+    # mutating calls still need the X-Admin header
+    assert c.post("/api/admin/report/check", json=NEW_REPORT).status_code == 403
+    assert c.post("/api/admin/report/check", json=NEW_REPORT, headers=HDR).status_code == 200
+
+
+def test_wrong_password_and_throttling(env):
+    c = _fresh(env)
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    r = c.post("/admin/login", content="password=nope", headers=form, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/admin?e=1" and "set-cookie" not in r.headers
+    assert c.get("/api/admin/data").status_code == 401
+    for _ in range(8):
+        c.post("/admin/login", content="password=nope", headers=form, follow_redirects=False)
+    r = c.post("/admin/login", content="password=s3cret", headers=form, follow_redirects=False)
+    assert r.headers["location"] == "/admin?e=2" and c.get("/api/admin/data").status_code == 401   # locked out for a while
+
+
+def test_logout_and_password_change_end_sessions(env):
+    c = _fresh(env)
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    c.post("/admin/login", content="password=s3cret", headers=form)
+    assert c.get("/api/admin/data").status_code == 200
+    env.state["password"] = "other-password"                                # the operator rotated the password
+    assert c.get("/api/admin/data").status_code == 401
+    env.state["password"] = "s3cret"
+    assert c.get("/api/admin/data").status_code == 200
+    r = c.post("/admin/logout", follow_redirects=False)
+    assert r.status_code == 303
+    assert c.get("/api/admin/data").status_code == 401
+
+
+def test_forged_or_expired_cookie_is_rejected(env, monkeypatch):
+    c = _fresh(env)
+    c.cookies.set("eti_admin", "9999999999.deadbeef")
+    assert c.get("/api/admin/data").status_code == 401
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    c2 = _fresh(env)
+    c2.post("/admin/login", content="password=s3cret", headers=form)
+    import time as _t
+    real = _t.time
+    monkeypatch.setattr("app.admin.time.time", lambda: real() + 13 * 3600)   # 13 hours later
+    assert c2.get("/api/admin/data").status_code == 401
+
+
+def test_login_disabled_without_password(env):
+    env.state["password"] = None
+    c = _fresh(env)
+    assert c.get("/admin").status_code == 503
+    assert c.post("/admin/login", content="password=x",
+                  headers={"Content-Type": "application/x-www-form-urlencoded"}).status_code == 503

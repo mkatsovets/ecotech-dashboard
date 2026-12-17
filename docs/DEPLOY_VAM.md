@@ -67,7 +67,9 @@ The database holds the FX cache and, once the admin side exists, every report en
 
 ## Admin side
 
-Open `https://<your-env>/admin`, log in as `admin` with `ADMIN_PASSWORD`. There you can:
+Open `https://<your-env>/admin`: a login page asks for the password (`ADMIN_PASSWORD`; the login field is fixed to `admin`).
+A successful login keeps you signed in for 12 hours (HttpOnly cookie); "Вийти" ends the session, and changing
+`ADMIN_PASSWORD` signs everybody out. After 8 wrong passwords from one address login is blocked for 10 minutes. There you can:
 add or edit a final report (type it, or upload the infographic and let Claude fill the form, then
 check and save), paste the company's monthly chat messages, record UkrEnergo debt repayments,
 and see the change log. Uploaded infographics are kept in `/data/uploads` as an audit trail.

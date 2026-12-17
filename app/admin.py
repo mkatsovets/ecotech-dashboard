@@ -1,23 +1,28 @@
 """Admin side: add / edit reports, monthly figures and UkrEnergo debt repayments.
 
-Protected by HTTP Basic auth (user `admin`, password from ADMIN_PASSWORD; the admin side is
-disabled when it is not set). Every change is written to the audit log. Mutating calls need the
-`X-Admin: 1` header, so a form on another site cannot trigger them with the cached credentials.
+Protected by a login form: the password is ADMIN_PASSWORD (the admin side is disabled when it is not set)
+and a successful login sets a signed, HttpOnly, SameSite=Strict session cookie (12 hours; changing the
+password invalidates every session). HTTP Basic credentials are still accepted for scripts, but the server
+never sends a `WWW-Authenticate` challenge, so the browser shows no login dialog of its own.
+Every change is written to the audit log. Mutating calls need the `X-Admin: 1` header as well.
 """
 from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
+import hmac
 import os
 import re
 import secrets
 import time
 from datetime import date, datetime, timezone
+from urllib.parse import parse_qs
 from pathlib import Path
 from typing import Callable, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field, model_validator
 
@@ -104,16 +109,36 @@ def make_router(repo, cfg: dict, upload_dir: Path,
     basic = HTTPBasic(auto_error=False)
     router = APIRouter()
 
+    COOKIE, TTL = "eti_admin", 12 * 3600
+    fails: dict[str, list[float]] = {}                         # client ip -> times of failed logins
+
+    def _key(password: str) -> bytes:
+        return hashlib.sha256(("ecotech-admin-session:" + password).encode()).digest()
+
+    def _token(password: str) -> str:
+        exp = str(int(time.time()) + TTL)
+        return exp + "." + hmac.new(_key(password), exp.encode(), "sha256").hexdigest()
+
+    def _session_ok(request: Request, password: str) -> bool:
+        exp, _, sig = (request.cookies.get(COOKIE) or "").partition(".")
+        good = hmac.new(_key(password), exp.encode(), "sha256").hexdigest()
+        return exp.isdigit() and int(exp) > time.time() and secrets.compare_digest(sig.encode(), good.encode())
+
+    def _basic_ok(creds: HTTPBasicCredentials | None, password: str) -> bool:
+        return (creds is not None and secrets.compare_digest(creds.username.encode(), b"admin")
+                and secrets.compare_digest(creds.password.encode(), password.encode()))
+
+    def _is_authed(request: Request, creds: HTTPBasicCredentials | None, password: str) -> bool:
+        return _session_ok(request, password) or _basic_ok(creds, password)
+
     def auth(request: Request, creds: HTTPBasicCredentials | None = Depends(basic)) -> None:
         password = get_password()
         if not password:
             raise HTTPException(503, "Адмінку вимкнено: на сервері не задано ADMIN_PASSWORD")
-        ok = (creds is not None
-              and secrets.compare_digest(creds.username.encode(), b"admin")
-              and secrets.compare_digest(creds.password.encode(), password.encode()))
-        if not ok:
-            time.sleep(0.5)                                   # slows down password guessing
-            raise HTTPException(401, "Потрібен вхід", headers={"WWW-Authenticate": 'Basic realm="Ecotech admin"'})
+        if not _is_authed(request, creds, password):
+            if creds is not None:
+                time.sleep(0.5)                               # slows down password guessing
+            raise HTTPException(401, "Потрібен вхід")         # no WWW-Authenticate: the page shows its own form
         if request.method not in ("GET", "HEAD") and request.headers.get("x-admin") != "1":
             raise HTTPException(403, "Відсутній заголовок X-Admin")
 
@@ -138,9 +163,42 @@ def make_router(repo, cfg: dict, upload_dir: Path,
             m for m, _ in month_overlaps(date.fromisoformat(o["period_start"]), date.fromisoformat(o["period_end"]))}]
 
     # --- page and data ------------------------------------------------------------------------
-    @router.get("/admin", dependencies=guard, include_in_schema=False)
-    def admin_page():
-        return FileResponse(STATIC / "admin.html")
+    NO_STORE = {"Cache-Control": "no-store"}
+
+    @router.get("/admin", include_in_schema=False)
+    def admin_page(request: Request, creds: HTTPBasicCredentials | None = Depends(basic)):
+        password = get_password()
+        if not password:
+            raise HTTPException(503, "Адмінку вимкнено: на сервері не задано ADMIN_PASSWORD")
+        page = "admin.html" if _is_authed(request, creds, password) else "login.html"
+        return FileResponse(STATIC / page, headers=NO_STORE)
+
+    @router.post("/admin/login", include_in_schema=False)
+    async def admin_login(request: Request):
+        password = get_password()
+        if not password:
+            raise HTTPException(503, "Адмінку вимкнено: на сервері не задано ADMIN_PASSWORD")
+        ip, now = (request.client.host if request.client else "?"), time.time()
+        recent = [t for t in fails.get(ip, []) if now - t < 600]
+        if len(recent) >= 8:                                   # too many wrong passwords: wait 10 minutes
+            return RedirectResponse("/admin?e=2", status_code=303)
+        form = parse_qs((await request.body()).decode("utf-8", "ignore"))
+        given = (form.get("password") or [""])[0]
+        if not secrets.compare_digest(given.encode(), password.encode()):
+            fails[ip] = recent + [now]
+            time.sleep(0.5)
+            return RedirectResponse("/admin?e=1", status_code=303)
+        fails.pop(ip, None)
+        resp = RedirectResponse("/admin", status_code=303)
+        resp.set_cookie(COOKIE, _token(password), max_age=TTL, httponly=True, samesite="strict",
+                        secure=request.url.scheme == "https", path="/")
+        return resp
+
+    @router.post("/admin/logout", include_in_schema=False)
+    def admin_logout():
+        resp = RedirectResponse("/admin", status_code=303)
+        resp.delete_cookie(COOKIE, path="/")
+        return resp
 
     @router.get("/api/admin/data", dependencies=guard)
     def data():

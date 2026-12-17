@@ -33,7 +33,7 @@ py -m venv .venv
 
 ## Admin side (`/admin`)
 
-HTTP Basic auth (`admin` / `ADMIN_PASSWORD`; disabled when the variable is not set).
+Login page with a session cookie (password = `ADMIN_PASSWORD`; disabled when the variable is not set).
 - final report: form with live consistency checks, or an infographic read by Claude
   (`ANTHROPIC_API_KEY`, model `claude-sonnet-5-5`, effort medium, structured output); the result only fills the
   form, the operator confirms;
