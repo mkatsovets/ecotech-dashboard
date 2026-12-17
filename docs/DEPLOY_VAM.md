@@ -109,8 +109,10 @@ Switch only after AdSense has approved the site.
   `TELEGRAM_BOT_USERNAME` (without @) and `PUBLIC_URL` (must be https), restart. On start the app registers its
   webhook (`/telegram/webhook`, protected by a secret derived from the token); `/admin` section 4 shows the
   subscriber count and webhook state and has a "connect webhook" button to retry. The site button
-  "Сповіщати про нові звіти" appears only when the token and the username are both set. In `/admin` pick a report,
-  check the text, press "Надіслати підписникам" (confirmation, written to the audit log). Only the numeric chat id is
+  "Сповіщати про нові звіти" appears only when the token and the username are both set. In `/admin` pick what to announce: a
+  **final report** of the company (quarter or several months; the text also says when a quarter is locked) or a
+  **month from the chat** (preliminary figures; reconciled months are worded differently). Both texts add the
+  forecast of the next payout. Check the text, press "Надіслати підписникам" (confirmation, written to the audit log). Only the numeric chat id is
   stored (table `subscribers`); it is deleted on /stop or when the user blocks the bot. Messages are sent one by one
   (about 20 per second), so a few hundred subscribers take seconds.
 - **Social card:** `PUBLIC_URL` (for example `https://ecotech-dashboard.pp.ua`) is used in the Open Graph tags and

@@ -45,7 +45,13 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Ecotech Invest dashboard", lifespan=lifespan)
-app.include_router(make_admin_router(repo, cfg, DB_PATH.parent / "uploads", bot=bot))
+def _dashboard() -> dict:
+    today = date.today()
+    return build_dashboard(repo, FxService(repo, kind=cfg["fx"]["investor_kind"], today=today), cfg, today,
+                           None, None, None, None)
+
+
+app.include_router(make_admin_router(repo, cfg, DB_PATH.parent / "uploads", bot=bot, dashboard=_dashboard))
 
 
 @app.post("/telegram/webhook")

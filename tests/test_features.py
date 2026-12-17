@@ -71,7 +71,7 @@ def test_message_text(cfg):
     assert "борг УкрЕнерго 703 545 грн" in msg and msg.endswith("https://example.org")
     assert "27.10.2026" in msg                                     # the payout date stored with the report
     msg2 = build_message({**r, "pay_date": None}, cfg, tiers_from_config(cfg["tiers"]))
-    assert "25.10.2026" in msg2 and "Деталі" not in msg2          # no date -> period end + 25 days; no link without URL
+    assert "Орієнтовна дата виплати: 25.10.2026" in msg2 and "Дата виплати: 27.10.2026" in msg and "Деталі" not in msg2          # no date -> period end + 25 days; no link without URL
 
 
 class FakeTelegram:
@@ -180,6 +180,43 @@ def test_webhook_setup_and_status(tg, monkeypatch):
     assert st["enabled"] and st["subscribers"] == 0 and st["webhook_ok"] is False     # the fake reports no webhook url
     monkeypatch.setenv("PUBLIC_URL", "http://insecure.example")
     assert tg.client.post("/api/admin/telegram/webhook", headers=h, auth=AUTH).status_code == 502   # https is required
+
+
+def test_month_message_from_chat_data(cfg):
+    from app.notify import build_month_message
+    repo = Repo(":memory:")
+    load_seed(repo, cfg["id"], ROOT / "data" / "seed" / "eti1.yaml")
+    m = repo.get_row("monthly", cfg["id"], "2026-10-01")
+    dash = {"kpi": {"next_payout": {"label": "Q4 2026", "uah": 100000, "low_uah": 90000, "high_uah": 110000,
+                                    "pay_date": "2027-01-25"}}}
+    msg = build_month_message(m, cfg, "https://example.org", dash)
+    assert msg.startswith("📈 Додано дані за жовтень 2026") and "попередні дані" in msg and "31" in msg
+    assert "Q4 2026" in msg and "100 000 грн" in msg and "90 000 грн – 110 000 грн" in msg and "25.01.2027" in msg
+    assert "Остаточні цифри" in msg and msg.endswith("https://example.org")
+    done = build_month_message({**m, "status": "reconciled"}, cfg)                  # no dashboard, reconciled month
+    assert "після фінальної звірки" in done and "Остаточні цифри" not in done and "Прогноз" not in done
+
+
+def test_final_report_message_mentions_locked_quarter_and_forecast(cfg):
+    repo = Repo(":memory:")
+    load_seed(repo, cfg["id"], ROOT / "data" / "seed" / "eti1.yaml")
+    r = repo.get_row("report", cfg["id"], "2026-09")
+    dash = {"quarters": [{"label": "Q3 2026", "status": "locked", "report_keys": ["2026-07-08", "2026-09"]}],
+            "kpi": {"next_payout": {"label": "Q4 2026", "uah": 100000, "pay_date": "2027-01-25"}}}
+    msg = build_message(r, cfg, tiers_from_config(cfg["tiers"]), "", dash)
+    assert "Квартал Q3 2026 зафіксовано" in msg and "Прогноз наступної виплати (Q4 2026)" in msg
+
+
+def test_notify_month_scenario_via_admin(tg):
+    h = {"X-Admin": "1"}
+    tg.repo.add_subscriber(tg.pid, 11)
+    p = tg.client.get("/api/admin/notify/preview?kind=month&key=2026-10-01", auth=AUTH).json()
+    assert p["text"].startswith("📈 Додано дані за жовтень 2026") and p["subscribers"] == 1
+    assert tg.client.get("/api/admin/notify/preview?kind=month&key=2030-01-01", auth=AUTH).status_code == 404
+    assert tg.client.get("/api/admin/notify/preview?kind=other&key=2026-09", auth=AUTH).status_code == 422
+    r = tg.client.post("/api/admin/notify", json={"kind": "month", "key": "2026-10-01"}, headers=h, auth=AUTH)
+    assert r.json() == {"sent": 1, "failed": 0, "removed": 0} and tg.fake.texts(11) == [p["text"]]
+    assert tg.repo.audit_tail(tg.pid)[0]["entity"] == "monthly"
 
 
 # --- social card -------------------------------------------------------------------------------------

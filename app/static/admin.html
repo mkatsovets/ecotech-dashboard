@@ -250,7 +250,10 @@ async function load(){
   DATA=await api('GET','/api/admin/data');
   $('read_hint').textContent=DATA.claude_enabled?'':'Розпізнавання вимкнено: не задано ANTHROPIC_API_KEY. Введіть значення вручну.';
   $('img').onchange();
-  const tk=$('tg_key').value; $('tg_key').innerHTML=DATA.reports.slice().reverse().map(r=>`<option value="${esc(r.key)}">${esc(r.key)}: ${esc(r.period_start)} – ${esc(r.period_end)}</option>`).join(''); if(tk) $('tg_key').value=tk;
+  const tk=$('tg_key').value;
+  $('tg_key').innerHTML='<optgroup label="Фінальні звіти компанії (квартал або кілька місяців)">'+DATA.reports.slice().reverse().map(r=>`<option value="report:${esc(r.key)}">${esc(r.key)}: ${esc(r.period_start)} – ${esc(r.period_end)}</option>`).join('')+'</optgroup>'+
+    '<optgroup label="Місяці з повідомлень у чаті (попередні дані)">'+DATA.monthly.slice().reverse().map(m=>`<option value="month:${esc(m.month)}">${esc(m.month.slice(0,7))}: ${m.status==='reconciled'?'після звірки':'попередні дані'}</option>`).join('')+'</optgroup>';
+  if(tk) $('tg_key').value=tk;
   $('tg_hint').textContent=DATA.telegram_enabled?'Бот надсилає повідомлення всім, хто натиснув Start. Надсилається лише після натискання кнопки, тому спершу збережіть і перевірте звіт.':'Бота не підключено (не задано TELEGRAM_BOT_TOKEN): текст можна переглянути й скопіювати вручну.';
   tgStatus();
   const src=s=>s==='admin'?'адмінка':'початкові';
@@ -275,6 +278,7 @@ async function load(){
 load().catch(e=>say(e.message,true));
 
 // ---- Telegram bot -------------------------------------------------------------------------------------
+function tgSel(){const v=$('tg_key').value||''; const i=v.indexOf(':'); return i<0?['report','']:[v.slice(0,i),v.slice(i+1)]}
 async function tgStatus(){
   if(!DATA.telegram_enabled){$('tg_status').textContent='Бот вимкнено'; $('tg_hook').disabled=true; return}
   try{const s=await api('GET','/api/admin/telegram/status');
@@ -287,16 +291,16 @@ $('tg_hook').onclick=async()=>{
   catch(e){say(e.message,true); await tgStatus()}
 };
 $('tg_prev').onclick=async()=>{
-  const k=$('tg_key').value; if(!k) return;
-  try{const r=await api('GET','/api/admin/notify/preview?key='+encodeURIComponent(k));
+  const [kind,k]=tgSel(); if(!k) return;
+  try{const r=await api('GET','/api/admin/notify/preview?kind='+kind+'&key='+encodeURIComponent(k));
     $('tg_text').value=r.text; $('tg_text').style.display=''; $('tg_send').disabled=!r.enabled||!r.subscribers;
     $('tg_count').textContent=r.enabled?'Отримають: '+r.subscribers:'';
     if(!r.enabled) say('Бота вимкнено: не задано TELEGRAM_BOT_TOKEN. Текст можна скопіювати вручну.',true)}
   catch(e){say(e.message,true)}
 };
 $('tg_send').onclick=async()=>{
-  const k=$('tg_key').value; if(!k||!confirm('Надіслати повідомлення про звіт '+k+' усім підписникам? Скасувати надсилання після цього не можна.')) return;
-  try{const r=await api('POST','/api/admin/notify',{key:k});
+  const [kind,k]=tgSel(); if(!k||!confirm('Надіслати повідомлення ('+(kind==='month'?'місяць ':'звіт ')+k+') усім підписникам? Скасувати надсилання після цього не можна.')) return;
+  try{const r=await api('POST','/api/admin/notify',{kind,key:k});
     say('Надіслано: '+r.sent+(r.removed?', відписалися/заблокували: '+r.removed:'')+(r.failed?', помилок: '+r.failed:'')); $('tg_send').disabled=true; await load()}
   catch(e){say(e.message,true)}
 };

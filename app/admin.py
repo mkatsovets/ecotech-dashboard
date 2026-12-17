@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from .ingest import MAX_IMAGE_BYTES, extract_report_from_image, parse_chat, report_key
 from .bot import Bot, TelegramError
-from .notify import build_message
+from .notify import build_message, build_month_message
 from .model import Report, check_reports, month_overlaps
 from .waterfall import tiers_from_config
 
@@ -62,6 +62,7 @@ class ReportIn(BaseModel):
 
 
 class NotifyIn(BaseModel):
+    kind: Literal["report", "month"] = "report"
     key: str = Field(max_length=40, pattern=r"^[0-9A-Za-z_\-]+$")
 
 
@@ -94,7 +95,8 @@ def make_router(repo, cfg: dict, upload_dir: Path,
                 get_password: Callable[[], str | None] = lambda: os.environ.get("ADMIN_PASSWORD"),
                 get_api_key: Callable[[], str | None] = lambda: os.environ.get("ANTHROPIC_API_KEY"),
                 client_factory: Callable[[], object] | None = None,
-                bot: Bot | None = None) -> APIRouter:
+                bot: Bot | None = None,
+                dashboard: Callable[[], dict] | None = None) -> APIRouter:
     pid = cfg["id"]
     bot = bot or Bot(repo, pid)
     capital = float(cfg["capital_usd"])
@@ -220,23 +222,35 @@ def make_router(repo, cfg: dict, upload_dir: Path,
         return {"deleted": day}
 
     # --- Telegram channel notification ---------------------------------------------------------------
-    def _message(key: str) -> str:
+    def _dash() -> dict | None:
+        try:
+            return dashboard() if dashboard else None
+        except Exception:                       # the forecast line is a bonus: no rates / no network must not block the post
+            return None
+
+    def _message(kind: str, key: str) -> str:
+        url = os.environ.get("PUBLIC_URL", "").strip()
+        if kind == "month":
+            m = repo.get_row("monthly", pid, key)
+            if m is None:
+                raise HTTPException(404, "Місяць не знайдено")
+            return build_month_message(m, cfg, url, _dash())
         r = repo.get_row("report", pid, key)
         if r is None:
             raise HTTPException(404, "Звіт не знайдено")
-        return build_message(r, cfg, tiers, os.environ.get("PUBLIC_URL", "").strip())
+        return build_message(r, cfg, tiers, url, _dash())
 
     @router.get("/api/admin/notify/preview", dependencies=guard)
-    def notify_preview(key: str):
-        return {"text": _message(key), "enabled": bot.enabled(), "subscribers": repo.count_subscribers(pid)}
+    def notify_preview(key: str, kind: Literal["report", "month"] = "report"):
+        return {"text": _message(kind, key), "enabled": bot.enabled(), "subscribers": repo.count_subscribers(pid)}
 
     @router.post("/api/admin/notify", dependencies=guard)
     def notify_send(body: NotifyIn):
         if not bot.enabled():
             raise HTTPException(503, "Бот вимкнено: не задано TELEGRAM_BOT_TOKEN")
-        text = _message(body.key)
+        text = _message(body.kind, body.key)
         result = bot.broadcast(text)
-        repo.audit("notify", "report", pid, body.key, None, {"telegram": result})
+        repo.audit("notify", "report" if body.kind == "report" else "monthly", pid, body.key, None, {"telegram": result})
         return result
 
     @router.get("/api/admin/telegram/status", dependencies=guard)
