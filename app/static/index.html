@@ -22,13 +22,29 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
 h1{font-size:22px;margin:0 0 2px} h2{font-size:16px;margin:28px 0 10px}
+.header-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;font:inherit;font-size:14px;font-weight:500;border-radius:10px;cursor:pointer;text-decoration:none;transition:all .2s cubic-bezier(.16,1,.3,1);border:1px solid transparent}
+.btn-primary{background:linear-gradient(180deg,#1f2937 0%,#111827 100%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 2px 6px rgba(17,24,39,.15)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(17,24,39,.22)}
+.btn-primary:active{transform:translateY(1px) scale(.98)}
+.btn-support{background:#fffbeb;color:#92400e;border-color:#fde68a}
+.btn-support:hover{background:#fef3c7;border-color:#fcd34d;transform:translateY(-1px)}
+.btn-ghost{background:var(--card);color:#4b5563;border-color:var(--line);padding:9px 12px}
+.btn-ghost:hover{background:#f3f4f6;color:#111827}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .btn-primary{background:linear-gradient(180deg,#f3f4f6 0%,#d1d5db 100%);color:#111827;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 2px 6px rgba(0,0,0,.35)}
+  :root:not([data-theme="light"]) .btn-support{background:rgba(251,191,36,.12);color:#fbbf24;border-color:rgba(251,191,36,.35)}
+  :root:not([data-theme="light"]) .btn-support:hover{background:rgba(251,191,36,.2);border-color:rgba(251,191,36,.55)}
+  :root:not([data-theme="light"]) .btn-ghost{color:var(--ink2)}
+  :root:not([data-theme="light"]) .btn-ghost:hover{background:var(--line);color:var(--ink)}
+}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .sub{color:var(--muted);font-size:13px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}
 .controls label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:4px}
 .controls input{padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;width:150px}
-.controls button{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+.controls button:not(.btn){padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
 .fxsw{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.fxsw button{padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink2);cursor:pointer;font:inherit;font-size:12px}.fxsw button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .h2x{display:flex;align-items:center;gap:10px}.dl{font-size:12px;font-weight:500;padding:2px 9px;border:1px solid var(--line);border-radius:999px;color:var(--ink2);text-decoration:none;background:var(--card)}.dl:hover{border-color:var(--accent);color:var(--accent)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
@@ -72,7 +88,7 @@ ol.steps{margin:0 0 10px;padding-left:20px} ol.steps li{margin:0 0 8px}
     <label>Частка в кооперативі, %<input id="share" type="number" min="0.0001" step="0.0001"></label>
     <label>Дата початку інвестування<input id="start" type="date"></label>
     <label>Поточна оцінка паю, $<input id="valuation" type="number" min="0" step="100"></label>
-    <button id="reset">Скинути (мінімальна частка)</button>
+    <button id="reset" class="btn btn-ghost" title="Скинути до мінімальної частки">↻ Скинути</button>
     <div class="sub" style="max-width:300px">Частка за замовчуванням розрахована за мінімальним внеском, оцінка паю — сума + 10%; обидва значення змінюються разом із сумою, якщо їх не відредагувати вручну. У кожного інвестора вона своя (залежить від курсу, за яким вносили) — змініть поле, якщо знаєте свій відсоток.</div>
   </div>
 

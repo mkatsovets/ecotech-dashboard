@@ -39,8 +39,6 @@ def extras_html() -> str:
     ga, pub, slot = _env("GA_ID", _GA), _env("ADSENSE_CLIENT", _PUB), _env("ADSENSE_SLOT", _SLOT)
     parts = [
         '<style>.xfoot{max-width:1200px;margin:24px auto;padding:0 16px;text-align:center}'
-        '.donate{display:inline-block;padding:9px 16px;border-radius:999px;background:#ffdd00;color:#222;'
-        'font-weight:600;text-decoration:none;border:1px solid #e6c700}'
         '.xfoot .sub{margin:8px 0 0}.xad{margin:16px auto;min-height:90px;text-align:center}'
         '#consent{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--card,#fff);color:var(--ink,#111);'
         'border-top:1px solid var(--line,#ddd);padding:12px 16px;display:none;font-size:13px;'
@@ -97,7 +95,7 @@ def telegram_html() -> str:
     user = os.environ.get("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@")
     if not (os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() and re.fullmatch(r"[A-Za-z0-9_]{4,64}", user)):
         return ""                                  # the button exists only when the bot is configured
-    return (f'<a class="donate tg" href="https://t.me/{user}?start=site" target="_blank" rel="noopener">'
+    return (f'<a class="btn btn-primary" href="https://t.me/{user}?start=site" target="_blank" rel="noopener">'
             '🔔 Сповіщати про нові звіти</a>')
 
 
@@ -105,8 +103,8 @@ def donate_html() -> str:
     donate = os.environ.get("DONATE_URL", "").strip() or DEFAULT_DONATE
     if not donate.startswith("https://"):
         donate = DEFAULT_DONATE
-    return (f'<div class="btns">{telegram_html()}'
-            f'<a class="donate" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a></div>')
+    return (f'<div class="header-actions">{telegram_html()}'
+            f'<a class="btn btn-support" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a></div>')
 
 
 def head_html(base_url: str = "") -> str:
