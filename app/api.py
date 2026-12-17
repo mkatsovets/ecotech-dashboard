@@ -2,13 +2,17 @@
 from __future__ import annotations
 
 import os
+import secrets
+import threading
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 
-from fastapi import FastAPI, Query, Request
+from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, HTMLResponse, PlainTextResponse
 
 from .admin import make_router as make_admin_router
+from .bot import Bot
 from .db import Repo, load_config, load_seed
 from .fx import FxService
 from .export import to_xlsx
@@ -24,8 +28,34 @@ DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 repo = Repo(DB_PATH)
 load_seed(repo, cfg["id"], ROOT / "data" / "seed" / f"{PROJECT}.yaml")
 
-app = FastAPI(title="Ecotech Invest dashboard")
-app.include_router(make_admin_router(repo, cfg, DB_PATH.parent / "uploads"))
+bot = Bot(repo, cfg["id"])
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Best effort: tell Telegram where to send messages. The admin page can retry and shows the status."""
+    if bot.enabled() and bot.webhook_url():
+        def run():
+            try:
+                bot.set_webhook()
+            except Exception:
+                pass
+        threading.Thread(target=run, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Ecotech Invest dashboard", lifespan=lifespan)
+app.include_router(make_admin_router(repo, cfg, DB_PATH.parent / "uploads", bot=bot))
+
+
+@app.post("/telegram/webhook")
+def telegram_webhook(update: dict = Body(...), x_telegram_bot_api_secret_token: str = Header("")):
+    if not bot.enabled():
+        raise HTTPException(404)
+    if not secrets.compare_digest(x_telegram_bot_api_secret_token.encode(), bot.secret().encode()):
+        raise HTTPException(403)
+    bot.handle_update(update)
+    return {"ok": True}
 
 
 @app.get("/api/dashboard")

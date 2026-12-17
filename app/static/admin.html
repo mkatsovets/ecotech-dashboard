@@ -87,12 +87,13 @@ a{color:var(--accent)}
     <div class="row"><button class="primary" id="rsave">Зберегти погашення</button></div>
   </div>
 
-  <h2>4. Сповіщення в Telegram</h2>
+  <h2>4. Сповіщення в Telegram (бот)</h2>
   <div class="card">
-    <p class="hint" id="tg_hint">Повідомлення йде в публічний канал: інвестори підписуються на нього самі. Надсилається лише після натискання кнопки, тому спершу збережіть і перевірте звіт.</p>
-    <div class="row" style="margin-top:0"><select id="tg_key"></select><button id="tg_prev">Показати текст</button></div>
+    <p class="hint" id="tg_hint"></p>
+    <div class="row" style="margin-top:0"><b id="tg_status">…</b><button id="tg_hook">Підключити / перевірити вебхук</button></div>
+    <div class="row"><select id="tg_key"></select><button id="tg_prev">Показати текст</button></div>
     <textarea id="tg_text" rows="8" readonly style="width:100%;margin-top:8px;font:inherit;display:none"></textarea>
-    <div class="row"><button class="primary" id="tg_send" disabled>Надіслати в канал</button></div>
+    <div class="row"><button class="primary" id="tg_send" disabled>Надіслати підписникам</button><span class="hint" id="tg_count"></span></div>
   </div>
 
   <h2>Усі дані</h2>
@@ -250,7 +251,8 @@ async function load(){
   $('read_hint').textContent=DATA.claude_enabled?'':'Розпізнавання вимкнено: не задано ANTHROPIC_API_KEY. Введіть значення вручну.';
   $('img').onchange();
   const tk=$('tg_key').value; $('tg_key').innerHTML=DATA.reports.slice().reverse().map(r=>`<option value="${esc(r.key)}">${esc(r.key)}: ${esc(r.period_start)} – ${esc(r.period_end)}</option>`).join(''); if(tk) $('tg_key').value=tk;
-  $('tg_hint').textContent=DATA.telegram_enabled?'Повідомлення йде в публічний канал: інвестори підписуються на нього самі. Надсилається лише після натискання кнопки, тому спершу збережіть і перевірте звіт.':'Telegram не підключено (не задано TELEGRAM_BOT_TOKEN і TELEGRAM_CHAT_ID): текст можна переглянути й скопіювати вручну.';
+  $('tg_hint').textContent=DATA.telegram_enabled?'Бот надсилає повідомлення всім, хто натиснув Start. Надсилається лише після натискання кнопки, тому спершу збережіть і перевірте звіт.':'Бота не підключено (не задано TELEGRAM_BOT_TOKEN): текст можна переглянути й скопіювати вручну.';
+  tgStatus();
   const src=s=>s==='admin'?'адмінка':'початкові';
   $('t_rep').innerHTML='<tr><th>Ключ</th><th>Період</th><th>Днів</th><th>Дохід</th><th>База</th><th>Пул</th><th>Борг</th><th>Курс НБУ</th><th>Виплата</th><th>Джерело</th><th>Перевірки</th><th></th></tr>'+
    DATA.reports.map(r=>{const bad=(DATA.checks[r.key]||[]).filter(c=>!c.ok).length;
@@ -272,17 +274,30 @@ async function load(){
 }
 load().catch(e=>say(e.message,true));
 
-// ---- Telegram ---------------------------------------------------------------------------------------
+// ---- Telegram bot -------------------------------------------------------------------------------------
+async function tgStatus(){
+  if(!DATA.telegram_enabled){$('tg_status').textContent='Бот вимкнено'; $('tg_hook').disabled=true; return}
+  try{const s=await api('GET','/api/admin/telegram/status');
+    $('tg_status').textContent='Підписників: '+s.subscribers+' · вебхук: '+(s.webhook_ok?'✓ підключено':'✗ не підключено')+(s.error?' · '+s.error:'');
+    $('tg_status').className=s.webhook_ok&&!s.error?'ok':'warn'; $('tg_hook').disabled=false}
+  catch(e){$('tg_status').textContent=e.message; $('tg_status').className='bad'}
+}
+$('tg_hook').onclick=async()=>{
+  try{await api('POST','/api/admin/telegram/webhook'); say('Вебхук підключено'); await tgStatus()}
+  catch(e){say(e.message,true); await tgStatus()}
+};
 $('tg_prev').onclick=async()=>{
   const k=$('tg_key').value; if(!k) return;
   try{const r=await api('GET','/api/admin/notify/preview?key='+encodeURIComponent(k));
-    $('tg_text').value=r.text; $('tg_text').style.display=''; $('tg_send').disabled=!r.enabled;
-    if(!r.enabled) say('Telegram вимкнено: не задано TELEGRAM_BOT_TOKEN і TELEGRAM_CHAT_ID. Текст можна скопіювати вручну.',true)}
+    $('tg_text').value=r.text; $('tg_text').style.display=''; $('tg_send').disabled=!r.enabled||!r.subscribers;
+    $('tg_count').textContent=r.enabled?'Отримають: '+r.subscribers:'';
+    if(!r.enabled) say('Бота вимкнено: не задано TELEGRAM_BOT_TOKEN. Текст можна скопіювати вручну.',true)}
   catch(e){say(e.message,true)}
 };
 $('tg_send').onclick=async()=>{
-  const k=$('tg_key').value; if(!k||!confirm('Надіслати повідомлення про звіт '+k+' у публічний канал? Видалити його після цього можна лише в Telegram.')) return;
-  try{await api('POST','/api/admin/notify',{key:k}); say('Надіслано в канал: '+k); $('tg_send').disabled=true; await load()}
+  const k=$('tg_key').value; if(!k||!confirm('Надіслати повідомлення про звіт '+k+' усім підписникам? Скасувати надсилання після цього не можна.')) return;
+  try{const r=await api('POST','/api/admin/notify',{key:k});
+    say('Надіслано: '+r.sent+(r.removed?', відписалися/заблокували: '+r.removed:'')+(r.failed?', помилок: '+r.failed:'')); $('tg_send').disabled=true; await load()}
   catch(e){say(e.message,true)}
 };
 </script>

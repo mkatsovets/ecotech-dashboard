@@ -104,10 +104,15 @@ Switch only after AdSense has approved the site.
 - **Export:** the small "Excel" button next to each table heading downloads one workbook with all tables
   (the same file every time); the sheet of the table whose button was pressed opens first. It uses the
   amount/share/date currently set on the page. Nothing to configure.
-- **Telegram channel (optional):** create a public channel and a bot, add the bot as a channel admin, then set
-  `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (`@channel_name`) and `TELEGRAM_CHANNEL_URL` (`https://t.me/channel_name`,
-  shows the "Сповіщати про нові звіти" button). In `/admin`, section 4 shows the message text for a report and sends it
-  to the channel only when you press the button (confirmation dialog, written to the audit log).
+- **Telegram bot (optional, off while `TELEGRAM_BOT_TOKEN` is empty):** people press Start in the bot and get a
+  message when you publish a new report. Setup: create a bot with @BotFather, set `TELEGRAM_BOT_TOKEN`,
+  `TELEGRAM_BOT_USERNAME` (without @) and `PUBLIC_URL` (must be https), restart. On start the app registers its
+  webhook (`/telegram/webhook`, protected by a secret derived from the token); `/admin` section 4 shows the
+  subscriber count and webhook state and has a "connect webhook" button to retry. The site button
+  "Сповіщати про нові звіти" appears only when the token and the username are both set. In `/admin` pick a report,
+  check the text, press "Надіслати підписникам" (confirmation, written to the audit log). Only the numeric chat id is
+  stored (table `subscribers`); it is deleted on /stop or when the user blocks the bot. Messages are sent one by one
+  (about 20 per second), so a few hundred subscribers take seconds.
 - **Social card:** `PUBLIC_URL` (for example `https://ecotech-dashboard.pp.ua`) is used in the Open Graph tags and
   in the link inside the Telegram message; without it the address of the request is used. The picture is
   `app/static/og.png`, regenerate with `tools/make_og_image.py` (needs Pillow, not a runtime dependency).

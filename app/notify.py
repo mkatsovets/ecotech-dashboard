@@ -1,20 +1,9 @@
-"""Telegram channel notification about a new final report.
-
-One public channel, one message per report, sent by the operator from the admin page (never
-automatically). No subscriber data is stored: people subscribe in Telegram itself.
-Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (e.g. @my_channel), PUBLIC_URL (link in the message).
-"""
+"""Text of the Telegram message about a new final report (sent by `bot.Bot.broadcast`)."""
 from __future__ import annotations
 
-import json
-import os
-import urllib.error
-import urllib.request
 from datetime import date, timedelta
 
 from .waterfall import split_base
-
-API = "https://api.telegram.org/bot{token}/sendMessage"
 
 
 def _uah(v: float) -> str:
@@ -54,31 +43,3 @@ def build_message(r: dict, cfg: dict, tiers: list[tuple[float, float]], public_u
     if public_url:
         lines.append(f"Деталі й розрахунок для вашої суми: {public_url}")
     return "\n".join(lines)
-
-
-def configured() -> bool:
-    return bool(os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() and os.environ.get("TELEGRAM_CHAT_ID", "").strip())
-
-
-def send_telegram(text: str) -> None:
-    """Post to the channel. Raises RuntimeError with a readable reason."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-    if not token or not chat:
-        raise RuntimeError("Не задано TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID")
-    req = urllib.request.Request(API.format(token=token), method="POST",
-                                 data=json.dumps({"chat_id": chat, "text": text, "disable_web_page_preview": False}).encode(),
-                                 headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            ok = json.load(resp).get("ok")
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = json.load(exc).get("description", "")
-        except Exception:
-            detail = ""
-        raise RuntimeError(f"Telegram відхилив запит ({exc.code}): {detail}") from exc
-    except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError("Не вдалося зв'язатися з Telegram") from exc
-    if not ok:
-        raise RuntimeError("Telegram не підтвердив надсилання")

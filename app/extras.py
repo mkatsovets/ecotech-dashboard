@@ -5,7 +5,7 @@ Everything is configured by environment variables and is OFF unless set:
   ADSENSE_CLIENT    AdSense publisher id, e.g. ca-pub-1234567890123456
   ADSENSE_SLOT      (optional) ad unit id of a display unit; without it AdSense auto ads are used
   CONSENT_MODE      empty = own consent banner; "google" = no banner, Google's EEA/UK consent message
-  TELEGRAM_CHANNEL_URL  https://t.me/... link shown as a button (optional)
+  TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME  Telegram bot for new-report notifications; the button shows only when both are set
   PUBLIC_URL        public address, e.g. https://ecotech-dashboard.pp.ua (links in social cards and Telegram)
   DONATE_URL        donation jar link (default: the Monobank jar)
 Google scripts are loaded only AFTER the visitor accepts them in the consent banner.
@@ -94,10 +94,11 @@ def extras_html() -> str:
 
 
 def telegram_html() -> str:
-    url = os.environ.get("TELEGRAM_CHANNEL_URL", "").strip()
-    if not url.startswith("https://t.me/"):
-        return ""
-    return f'<a class="donate tg" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">🔔 Сповіщати про нові звіти</a>'
+    user = os.environ.get("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@")
+    if not (os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() and re.fullmatch(r"[A-Za-z0-9_]{4,64}", user)):
+        return ""                                  # the button exists only when the bot is configured
+    return (f'<a class="donate tg" href="https://t.me/{user}?start=site" target="_blank" rel="noopener">'
+            '🔔 Сповіщати про нові звіти</a>')
 
 
 def donate_html() -> str:

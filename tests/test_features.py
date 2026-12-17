@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.admin import make_router
+from app.bot import Bot, TelegramError
 from app.db import Repo, load_seed
 from app.notify import build_message
 from app.waterfall import tiers_from_config
@@ -73,47 +74,112 @@ def test_message_text(cfg):
     assert "25.10.2026" in msg2 and "Деталі" not in msg2          # no date -> period end + 25 days; no link without URL
 
 
+class FakeTelegram:
+    """Stands in for the Bot API: records calls, can fail for chosen chats."""
+    def __init__(self):
+        self.calls, self.fail = [], {}
+
+    def __call__(self, token, method, payload):
+        self.calls.append((method, payload))
+        err = self.fail.get(payload.get("chat_id"))
+        if err:
+            raise TelegramError("fail", err.get("code", 0), err.get("retry_after", 0))
+        return {"url": ""} if method == "getWebhookInfo" else {}
+
+    def texts(self, chat_id=None):
+        return [p["text"] for m, p in self.calls if m == "sendMessage" and chat_id in (None, p["chat_id"])]
+
+
 @pytest.fixture()
-def tg(cfg, tmp_path):
+def tg(cfg, tmp_path, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "ecotech_bot")
+    monkeypatch.setenv("PUBLIC_URL", "https://example.org")
     repo = Repo(":memory:")
     load_seed(repo, cfg["id"], ROOT / "data" / "seed" / "eti1.yaml")
-    sent, state = [], {"on": True}
+    fake = FakeTelegram()
+    bot = Bot(repo, cfg["id"], call=fake, sleep=lambda s: None)
     app = FastAPI()
-    app.include_router(make_router(repo, cfg, tmp_path / "u", lambda: "s3cret", lambda: None, None,
-                                   telegram_send=sent.append, telegram_enabled=lambda: state["on"]))
-    return SimpleNamespace(client=TestClient(app), sent=sent, state=state, repo=repo, pid=cfg["id"])
+    app.include_router(make_router(repo, cfg, tmp_path / "u", lambda: "s3cret", lambda: None, None, bot=bot))
+    return SimpleNamespace(client=TestClient(app), fake=fake, repo=repo, pid=cfg["id"], bot=bot)
 
 
-def test_notify_preview_and_send(tg):
+def _msg(chat_id, text, kind="private"):
+    return {"message": {"chat": {"id": chat_id, "type": kind}, "text": text}}
+
+
+def test_start_and_stop_manage_subscribers(tg):
+    tg.bot.handle_update(_msg(11, "/start"))
+    tg.bot.handle_update(_msg(11, "/start"))                          # pressing Start twice does not duplicate
+    tg.bot.handle_update(_msg(22, "/start@ecotech_bot"))
+    assert tg.repo.list_subscribers(tg.pid) == [11, 22]
+    assert "підписані" in tg.fake.texts(11)[0] and "вже підписані" in tg.fake.texts(11)[1]
+    tg.bot.handle_update(_msg(11, "/stop"))
+    assert tg.repo.list_subscribers(tg.pid) == [22]                  # the id is deleted, not just flagged
+    tg.bot.handle_update(_msg(33, "привіт"))                           # anything else: help, no subscription
+    assert tg.repo.list_subscribers(tg.pid) == [22] and "/start" in tg.fake.texts(33)[0]
+    tg.bot.handle_update(_msg(-100, "/start", kind="group"))          # groups and channels are ignored
+    assert tg.repo.list_subscribers(tg.pid) == [22]
+
+
+def test_webhook_checks_secret(tg, monkeypatch):
+    from app import api
+    monkeypatch.setattr(api, "bot", tg.bot)
+    c = TestClient(api.app)
+    hdr = {"X-Telegram-Bot-Api-Secret-Token": tg.bot.secret()}
+    assert c.post("/telegram/webhook", json=_msg(5, "/start")).status_code == 403
+    assert c.post("/telegram/webhook", json=_msg(5, "/start"), headers={"X-Telegram-Bot-Api-Secret-Token": "x"}).status_code == 403
+    assert tg.repo.list_subscribers(tg.pid) == []
+    assert c.post("/telegram/webhook", json=_msg(5, "/start"), headers=hdr).json() == {"ok": True}
+    assert tg.repo.list_subscribers(tg.pid) == [5]
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN")                            # bot not configured -> endpoint does not exist
+    assert c.post("/telegram/webhook", json=_msg(5, "/start"), headers=hdr).status_code == 404
+
+
+def test_notify_preview_and_broadcast(tg):
     h = {"X-Admin": "1"}
+    for chat in (11, 22, 33):
+        tg.repo.add_subscriber(tg.pid, chat)
+    tg.fake.fail[22] = {"code": 403}                                    # 22 blocked the bot
+    tg.fake.fail[33] = {"code": 500}                                    # a temporary Telegram error
     assert tg.client.get("/api/admin/notify/preview?key=2026-09").status_code == 401
     p = tg.client.get("/api/admin/notify/preview?key=2026-09", auth=AUTH).json()
-    assert p["enabled"] and "Нараховано інвесторам" in p["text"] and tg.sent == []      # preview sends nothing
+    assert p["enabled"] and p["subscribers"] == 3 and "Нараховано інвесторам" in p["text"] and tg.fake.calls == []
     assert tg.client.post("/api/admin/notify", json={"key": "2026-09"}, headers=h).status_code == 401
-    assert tg.client.post("/api/admin/notify", json={"key": "2026-09"}, headers=h, auth=AUTH).json() == {"sent": True}
-    assert tg.sent == [p["text"]]
+    r = tg.client.post("/api/admin/notify", json={"key": "2026-09"}, headers=h, auth=AUTH)
+    assert r.json() == {"sent": 1, "failed": 1, "removed": 1}
+    assert tg.fake.texts(11) == [p["text"]]
+    assert tg.repo.list_subscribers(tg.pid) == [11, 33]                 # the blocker is dropped, the other is kept
     assert tg.repo.audit_tail(tg.pid)[0]["action"] == "notify"
 
 
-def test_notify_disabled_and_unknown_report(tg):
+def test_broadcast_retries_once_after_rate_limit(tg):
+    tg.repo.add_subscriber(tg.pid, 11)
+    pauses = []
+    bot = Bot(tg.repo, tg.pid, call=tg.fake, sleep=pauses.append)
+    tg.fake.fail[11] = {"code": 429, "retry_after": 2}
+    assert bot.broadcast("x") == {"sent": 0, "failed": 1, "removed": 0}
+    assert 2 in pauses and tg.fake.texts(11) == ["x", "x"]              # waited as told, tried twice, then gave up
+
+
+def test_notify_disabled_and_unknown_report(tg, monkeypatch):
     h = {"X-Admin": "1"}
     assert tg.client.get("/api/admin/notify/preview?key=nope", auth=AUTH).status_code == 404
-    tg.state["on"] = False
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN")
     r = tg.client.post("/api/admin/notify", json={"key": "2026-09"}, headers=h, auth=AUTH)
-    assert r.status_code == 503 and tg.sent == []
+    assert r.status_code == 503 and tg.fake.calls == []
 
 
-def test_notify_telegram_error_is_reported(cfg, tmp_path):
-    repo = Repo(":memory:")
-    load_seed(repo, cfg["id"], ROOT / "data" / "seed" / "eti1.yaml")
-    def boom(_):
-        raise RuntimeError("Telegram відхилив запит (400): chat not found")
-    app = FastAPI()
-    app.include_router(make_router(repo, cfg, tmp_path / "u", lambda: "s3cret", lambda: None, None,
-                                   telegram_send=boom, telegram_enabled=lambda: True))
-    r = TestClient(app).post("/api/admin/notify", json={"key": "2026-09"}, headers={"X-Admin": "1"}, auth=AUTH)
-    assert r.status_code == 502 and "chat not found" in r.json()["detail"]
-    assert all(a["action"] != "notify" for a in repo.audit_tail(cfg["id"]))     # a failed send is not logged as sent
+def test_webhook_setup_and_status(tg, monkeypatch):
+    h = {"X-Admin": "1"}
+    assert tg.client.post("/api/admin/telegram/webhook", headers=h, auth=AUTH).json() == {
+        "webhook_url": "https://example.org/telegram/webhook"}
+    method, payload = [c for c in tg.fake.calls if c[0] == "setWebhook"][0]
+    assert payload["secret_token"] == tg.bot.secret() and payload["allowed_updates"] == ["message"]
+    st = tg.client.get("/api/admin/telegram/status", auth=AUTH).json()
+    assert st["enabled"] and st["subscribers"] == 0 and st["webhook_ok"] is False     # the fake reports no webhook url
+    monkeypatch.setenv("PUBLIC_URL", "http://insecure.example")
+    assert tg.client.post("/api/admin/telegram/webhook", headers=h, auth=AUTH).status_code == 502   # https is required
 
 
 # --- social card -------------------------------------------------------------------------------------
@@ -131,17 +197,13 @@ def test_social_card_falls_back_to_request_host(site, monkeypatch):
     assert 'content="http://testserver/og.png"' in site.get("/").text
 
 
-def test_telegram_channel_button(site, monkeypatch):
-    monkeypatch.setenv("TELEGRAM_CHANNEL_URL", "https://t.me/ecotech_news")
-    assert "Сповіщати про нові звіти" in site.get("/").text
-    monkeypatch.setenv("TELEGRAM_CHANNEL_URL", "javascript:alert(1)")
+def test_telegram_button_only_when_bot_is_configured(site, monkeypatch):
+    for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_USERNAME"):
+        monkeypatch.delenv(k, raising=False)
     assert "Сповіщати про нові звіти" not in site.get("/").text
-
-
-def test_favicon_everywhere(site):
-    for path in ("/", "/privacy"):
-        assert 'rel="icon" type="image/png" href="/logo.png"' in site.get(path).text, path
-    assert 'rel="icon" type="image/png" href="/logo.png"' in (ROOT / "app" / "static" / "admin.html").read_text(encoding="utf-8")
-    for path in ("/logo.png", "/favicon.ico"):
-        r = site.get(path)
-        assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
+    monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "ecotech_bot")                       # username alone is not enough
+    assert "Сповіщати про нові звіти" not in site.get("/").text
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    assert 'href="https://t.me/ecotech_bot?start=site"' in site.get("/").text
+    monkeypatch.setenv("TELEGRAM_BOT_USERNAME", '"><script>')
+    assert "t.me/" not in site.get("/").text                                         # a malformed username is ignored

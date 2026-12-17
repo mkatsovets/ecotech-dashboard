@@ -22,7 +22,8 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field, model_validator
 
 from .ingest import MAX_IMAGE_BYTES, extract_report_from_image, parse_chat, report_key
-from .notify import build_message, configured as tg_configured, send_telegram
+from .bot import Bot, TelegramError
+from .notify import build_message
 from .model import Report, check_reports, month_overlaps
 from .waterfall import tiers_from_config
 
@@ -93,9 +94,9 @@ def make_router(repo, cfg: dict, upload_dir: Path,
                 get_password: Callable[[], str | None] = lambda: os.environ.get("ADMIN_PASSWORD"),
                 get_api_key: Callable[[], str | None] = lambda: os.environ.get("ANTHROPIC_API_KEY"),
                 client_factory: Callable[[], object] | None = None,
-                telegram_send: Callable[[str], None] = send_telegram,
-                telegram_enabled: Callable[[], bool] = tg_configured) -> APIRouter:
+                bot: Bot | None = None) -> APIRouter:
     pid = cfg["id"]
+    bot = bot or Bot(repo, pid)
     capital = float(cfg["capital_usd"])
     tiers = tiers_from_config(cfg["tiers"])
     basic = HTTPBasic(auto_error=False)
@@ -145,7 +146,7 @@ def make_router(repo, cfg: dict, upload_dir: Path,
         return {"reports": reports, "monthly": repo.list_rows("monthly", pid),
                 "repayments": repo.list_rows("repayment", pid), "audit": repo.audit_tail(pid),
                 "checks": {r["key"]: _checks(r) for r in reports},
-                "claude_enabled": bool(get_api_key()), "telegram_enabled": telegram_enabled()}
+                "claude_enabled": bool(get_api_key()), "telegram_enabled": bot.enabled()}
 
     # --- final reports ----------------------------------------------------------------------------
     @router.post("/api/admin/report/check", dependencies=guard)
@@ -227,19 +228,29 @@ def make_router(repo, cfg: dict, upload_dir: Path,
 
     @router.get("/api/admin/notify/preview", dependencies=guard)
     def notify_preview(key: str):
-        return {"text": _message(key), "enabled": telegram_enabled()}
+        return {"text": _message(key), "enabled": bot.enabled(), "subscribers": repo.count_subscribers(pid)}
 
     @router.post("/api/admin/notify", dependencies=guard)
     def notify_send(body: NotifyIn):
-        if not telegram_enabled():
-            raise HTTPException(503, "Telegram вимкнено: не задано TELEGRAM_BOT_TOKEN і TELEGRAM_CHAT_ID")
+        if not bot.enabled():
+            raise HTTPException(503, "Бот вимкнено: не задано TELEGRAM_BOT_TOKEN")
         text = _message(body.key)
+        result = bot.broadcast(text)
+        repo.audit("notify", "report", pid, body.key, None, {"telegram": result})
+        return result
+
+    @router.get("/api/admin/telegram/status", dependencies=guard)
+    def telegram_status():
+        return bot.status()
+
+    @router.post("/api/admin/telegram/webhook", dependencies=guard)
+    def telegram_webhook_setup():
+        if not bot.enabled():
+            raise HTTPException(503, "Бот вимкнено: не задано TELEGRAM_BOT_TOKEN")
         try:
-            telegram_send(text)
-        except RuntimeError as exc:
+            return bot.set_webhook()
+        except TelegramError as exc:
             raise HTTPException(502, str(exc)) from exc
-        repo.audit("notify", "report", pid, body.key, None, {"telegram": True})
-        return {"sent": True}
 
     # --- helpers that read the company's reports ---------------------------------------------------
     @router.post("/api/admin/parse-chat", dependencies=guard)

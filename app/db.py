@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS fx_rates (
 CREATE TABLE IF NOT EXISTS tombstones (
   project_id TEXT NOT NULL, entity TEXT NOT NULL, key TEXT NOT NULL,
   PRIMARY KEY (project_id, entity, key));
+CREATE TABLE IF NOT EXISTS subscribers (
+  project_id TEXT NOT NULL, chat_id INTEGER NOT NULL, joined_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, chat_id));
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL,
   project_id TEXT NOT NULL, key TEXT NOT NULL, before TEXT, after TEXT);
@@ -118,6 +121,26 @@ class Repo:
         rows = self.conn.execute("SELECT ts, action, entity, key, before, after FROM audit_log "
                                  "WHERE project_id=? ORDER BY id DESC LIMIT ?", (project_id, limit)).fetchall()
         return [dict(r) for r in rows]
+
+    # --- Telegram bot subscribers (only the numeric chat id is kept) ------------------------------
+    def add_subscriber(self, project_id: str, chat_id: int) -> bool:
+        """True when the subscriber is new."""
+        cur = self.conn.execute("INSERT OR IGNORE INTO subscribers (project_id, chat_id, joined_at) VALUES (?,?,?)",
+                                (project_id, chat_id, datetime.now(timezone.utc).isoformat()))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def remove_subscriber(self, project_id: str, chat_id: int) -> bool:
+        cur = self.conn.execute("DELETE FROM subscribers WHERE project_id=? AND chat_id=?", (project_id, chat_id))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def list_subscribers(self, project_id: str) -> list[int]:
+        return [r["chat_id"] for r in self.conn.execute(
+            "SELECT chat_id FROM subscribers WHERE project_id=? ORDER BY joined_at", (project_id,))]
+
+    def count_subscribers(self, project_id: str) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM subscribers WHERE project_id=?", (project_id,)).fetchone()[0]
 
     # --- model inputs -----------------------------------------------------------------------
     def upsert_report(self, project_id: str, r: dict, source: str = "seed") -> None:
