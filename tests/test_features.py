@@ -270,3 +270,12 @@ def test_static_adsense_tag_in_google_mode(site, monkeypatch):
     assert head.index("consent','default'") < head.index("adsbygoogle.js")   # consent defaults go first
     monkeypatch.setenv("CONSENT_MODE", "")
     assert "adsbygoogle.js" not in client.get("/about").text.split("</head>")[0]
+
+
+def test_faq_mentions_telegram_and_support(site, monkeypatch):
+    t = site.get("/faq").text
+    assert "Сповіщати про нові звіти" in t and "Підтримати автора" in t and "/stop" in t
+    assert "Функція готується" in t                      # bot not configured -> no live button yet
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "ecotech_bot")
+    assert "Функція готується" not in site.get("/faq").text
