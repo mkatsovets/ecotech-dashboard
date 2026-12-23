@@ -37,7 +37,7 @@ def nav_html(current: str = "") -> str:
 
 
 def _usd(v: float) -> str:
-    return "$" + f"{v:,.0f}".replace(",", " ")
+    return "$" + f"{v:,.0f}".replace(",", "\u00a0")
 
 
 def _pc(v: float, d: int = 0) -> str:
