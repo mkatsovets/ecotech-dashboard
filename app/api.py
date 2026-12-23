@@ -16,7 +16,8 @@ from .bot import Bot
 from .db import Repo, load_config, load_seed
 from .fx import FxService
 from .export import to_xlsx
-from .extras import ads_txt, render_index
+from .extras import ads_txt, render_index, render_privacy
+from .pages import render_static, sitemap
 from .service import build_dashboard
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,9 +101,31 @@ def index(request: Request):
     return render_index(ROOT / "app" / "static" / "index.html", str(request.base_url))
 
 
-@app.get("/privacy", response_class=FileResponse)
-def privacy():
-    return FileResponse(ROOT / "app" / "static" / "privacy.html")
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy(request: Request):
+    return render_privacy(ROOT / "app" / "static" / "privacy.html", str(request.base_url))
+
+
+@app.get("/about", response_class=HTMLResponse)
+def about(request: Request):
+    return render_static("/about", cfg, str(request.base_url))
+
+
+@app.get("/how-it-works", response_class=HTMLResponse)
+def how_it_works(request: Request):
+    return render_static("/how-it-works", cfg, str(request.base_url))
+
+
+@app.get("/faq", response_class=HTMLResponse)
+def faq_page(request: Request):
+    return render_static("/faq", cfg, str(request.base_url))
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml(request: Request):
+    import os as _os
+    base = (_os.environ.get("PUBLIC_URL", "").strip() or str(request.base_url)).rstrip("/")
+    return Response(sitemap(base), media_type="application/xml")
 
 
 @app.get("/logo.png")

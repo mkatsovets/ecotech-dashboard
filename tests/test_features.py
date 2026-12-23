@@ -244,3 +244,29 @@ def test_telegram_button_only_when_bot_is_configured(site, monkeypatch):
     assert 'href="https://t.me/ecotech_bot?start=site"' in site.get("/").text
     monkeypatch.setenv("TELEGRAM_BOT_USERNAME", '"><script>')
     assert "t.me/" not in site.get("/").text                                         # a malformed username is ignored
+
+
+# ---- static content pages / AdSense tag ----
+def test_content_pages_and_sitemap(site):
+    client = site
+    for path, word in (("/about", "Паспорт проєкту"), ("/how-it-works", "Методика"), ("/faq", "Словник термінів"),
+                       ("/privacy", "Політика")):
+        r = client.get(path)
+        assert r.status_code == 200 and word in r.text
+        assert 'href="/about"' in r.text and 'href="/faq"' in r.text      # navigation on every page
+        assert '<meta name="description"' in r.text
+    assert "Про дашборд" in client.get("/").text
+    sm = client.get("/sitemap.xml")
+    assert sm.status_code == 200 and "/how-it-works" in sm.text
+    assert "12%" in client.get("/how-it-works").text                       # tiers come from the config
+
+
+def test_static_adsense_tag_in_google_mode(site, monkeypatch):
+    client = site
+    monkeypatch.setenv("ADSENSE_CLIENT", "ca-pub-1234567890123456")
+    monkeypatch.setenv("CONSENT_MODE", "google")
+    head = client.get("/about").text.split("</head>")[0]
+    assert 'adsbygoogle.js?client=ca-pub-1234567890123456" crossorigin="anonymous"' in head
+    assert head.index("consent','default'") < head.index("adsbygoogle.js")   # consent defaults go first
+    monkeypatch.setenv("CONSENT_MODE", "")
+    assert "adsbygoogle.js" not in client.get("/about").text.split("</head>")[0]

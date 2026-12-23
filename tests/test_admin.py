@@ -282,17 +282,17 @@ def test_privacy_page_served():
 def test_adsense_meta_tag(monkeypatch):
     from app import extras
     monkeypatch.delenv("ADSENSE_CLIENT", raising=False)
-    assert extras.head_html() == ""
+    assert "google-adsense-account" not in extras.head_html()
     monkeypatch.setenv("ADSENSE_CLIENT", "ca-pub-6260420751143236")
-    assert extras.head_html() == '<meta name="google-adsense-account" content="ca-pub-6260420751143236">'
+    assert '<meta name="google-adsense-account" content="ca-pub-6260420751143236">' in extras.head_html()
 
 
 def test_google_consent_mode_has_no_own_banner(monkeypatch):
     from app import extras
     monkeypatch.setenv("GA_ID", "G-ABC123XYZ")
     monkeypatch.setenv("CONSENT_MODE", "google")
-    html = extras.extras_html()
-    assert 'id="consent"' not in html and "'consent','default'" in html and '"DE"' in html
+    assert 'id="consent"' not in extras.extras_html()
+    assert "'consent','default'" in extras.head_html() and '"DE"' in extras.head_html()
 
 
 # --- login form and session cookie -----------------------------------------------------------------

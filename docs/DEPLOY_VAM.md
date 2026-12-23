@@ -120,3 +120,10 @@ Switch only after AdSense has approved the site.
 - **Social card:** `PUBLIC_URL` (for example `https://ecotech-dashboard.pp.ua`) is used in the Open Graph tags and
   in the link inside the Telegram message; without it the address of the request is used. The picture is
   `app/static/og.png`, regenerate with `tools/make_og_image.py` (needs Pillow, not a runtime dependency).
+
+## Content pages and AdSense review
+
+The site serves static, server-rendered pages `/about`, `/how-it-works`, `/faq`, `/privacy` and `/sitemap.xml`
+(numbers in the text come from `config/projects/*.yaml`). With `CONSENT_MODE=google` the AdSense script is a
+static tag in `<head>` (after the consent defaults), so the AdSense crawler finds it in the page source.
+After deploying: AdSense -> Sites -> the site -> "Request review".

@@ -51,21 +51,19 @@ def extras_html() -> str:
     if pub and slot:
         parts.append(f'<div class="xad"><ins class="adsbygoogle" style="display:block" data-ad-client="{pub}" '
                      f'data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>')
-    parts.append('<p class="sub"><a href="/privacy">Політика конфіденційності</a></p></div>')
+    parts.append('<p class="sub"><a href="/">Дашборд</a> · <a href="/about">Про проєкт</a> · <a href="/how-it-works">Методика</a> · '
+                 '<a href="/faq">Питання й відповіді</a> · <a href="/privacy">Політика конфіденційності</a></p></div>')
     if (ga or pub) and os.environ.get("CONSENT_MODE", "").strip().lower() == "google":
         # Google's own consent message (AdSense -> Privacy & messaging) is shown to EEA/UK visitors only.
         # Until they answer, Google tags stay denied there; elsewhere they run at once.
         cfg = json.dumps({"ga": ga, "pub": pub, "slot": slot, "eea": EEA})
         parts.append("<script>(function(){var C=" + cfg + ";window.dataLayer=window.dataLayer||[];"
-                     "window.gtag=function(){dataLayer.push(arguments)};"
-                     "gtag('consent','default',{ad_storage:'denied',analytics_storage:'denied',ad_user_data:'denied',"
-                     "ad_personalization:'denied',region:C.eea,wait_for_update:500});"
+                     "window.gtag=window.gtag||function(){dataLayer.push(arguments)};"
                      "function ld(src,cb,attrs){var s=document.createElement('script');s.async=true;s.src=src;"
                      "for(var k in(attrs||{}))s.setAttribute(k,attrs[k]);if(cb)s.onload=cb;document.head.appendChild(s)}"
                      "if(C.ga){gtag('js',new Date());gtag('config',C.ga);"
                      "ld('https://www.googletagmanager.com/gtag/js?id='+C.ga)}"
-                     "if(C.pub){ld('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+C.pub,function(){"
-                     "try{if(C.slot){(adsbygoogle=window.adsbygoogle||[]).push({})}}catch(e){}},{crossorigin:'anonymous'})}"
+                     "if(C.pub&&C.slot){try{(adsbygoogle=window.adsbygoogle||[]).push({})}catch(e){}}"
                      "})();</script>")
     elif ga or pub:
         cfg = json.dumps({"ga": ga, "pub": pub, "slot": slot})
@@ -107,26 +105,47 @@ def donate_html() -> str:
             f'<a class="btn btn-support" href="{donate}" target="_blank" rel="noopener">☕ Підтримати автора</a></div>')
 
 
-def head_html(base_url: str = "") -> str:
-    """Head extras: the AdSense ownership tag (loads nothing, so needs no consent) and the
-    Open Graph / Twitter card tags that make a shared link show a title, text and picture."""
+def head_html(base_url: str = "", title: str = "", desc: str = "", path: str = "/") -> str:
+    """Head extras: the AdSense ownership tag, in Google consent mode the static AdSense script (so the
+    crawler sees it in the HTML source), and the Open Graph / Twitter card tags."""
     pub = _env("ADSENSE_CLIENT", _PUB)
+    ga = _env("GA_ID", _GA)
     out = [f'<meta name="google-adsense-account" content="{pub}">'] if pub else []
+    if (ga or pub) and os.environ.get("CONSENT_MODE", "").strip().lower() == "google":
+        out.append("<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}"
+                   "gtag('consent','default',{ad_storage:'denied',analytics_storage:'denied',ad_user_data:'denied',"
+                   "ad_personalization:'denied',region:" + json.dumps(EEA) + ",wait_for_update:500});</script>")
+        if pub:
+            out.append(f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={pub}" '
+                       'crossorigin="anonymous"></script>')
     base = (os.environ.get("PUBLIC_URL", "").strip() or base_url).rstrip("/")
+    title = title or "Екотек Інвест: дашборд інвестора"
+    desc = desc or "Виплати, дохідність і прогноз наступного кварталу кооперативу Екотек Інвест та розрахунок для вашої частки."
+    out.append(f'<meta name="description" content="{html.escape(desc, quote=True)}">')
     if base.startswith(("http://", "https://")):
-        title = "Екотек Інвест: дашборд інвестора"
-        desc = "Виплати, дохідність і прогноз наступного кварталу кооперативу Екотек Інвест та розрахунок для вашої частки."
+        out.append(f'<link rel="canonical" href="{html.escape(base + (path if path != "/" else "/"), quote=True)}">')
         for k, v in (("og:type", "website"), ("og:site_name", "Екотек Інвест"), ("og:locale", "uk_UA"),
-                     ("og:title", title), ("og:description", desc), ("og:url", base + "/"),
+                     ("og:title", title), ("og:description", desc), ("og:url", base + path),
                      ("og:image", base + "/og.png"), ("og:image:width", "1200"), ("og:image:height", "630")):
             out.append(f'<meta property="{k}" content="{html.escape(v, quote=True)}">')
         for k, v in (("twitter:card", "summary_large_image"), ("twitter:title", title), ("twitter:description", desc),
-                     ("twitter:image", base + "/og.png"), ("description", desc)):
+                     ("twitter:image", base + "/og.png")):
             out.append(f'<meta name="{k}" content="{html.escape(v, quote=True)}">')
     return "\n".join(out)
 
 
+def render_privacy(path: Path, base_url: str = "") -> str:
+    from .pages import nav_html
+    return (path.read_text(encoding="utf-8")
+            .replace("<!--HEAD-->", head_html(base_url, "Політика конфіденційності — Екотек Інвест",
+                                              "Які дані збирає дашборд Екотек Інвест, як використовуються cookie, Google Analytics і AdSense.", "/privacy"), 1)
+            .replace("<!--NAV-->", nav_html("/privacy"), 1)
+            .replace("<!--EXTRAS-->", extras_html(), 1))
+
+
 def render_index(path: Path, base_url: str = "") -> str:
+    from .pages import nav_html
     return (path.read_text(encoding="utf-8").replace("<!--HEAD-->", head_html(base_url), 1)
+            .replace("<!--NAV-->", nav_html("/"), 1)
             .replace("<!--DONATE-->", donate_html(), 1)
             .replace("<!--EXTRAS-->", extras_html(), 1))

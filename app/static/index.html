@@ -74,6 +74,7 @@ th:first-child,td:first-child{text-align:left} th{color:var(--muted);font-weight
 details summary{cursor:pointer;color:var(--ink2);font-size:13px;margin:10px 0}
 details.method summary{color:var(--accent);font-weight:600}
 ol.steps{margin:0 0 10px;padding-left:20px} ol.steps li{margin:0 0 8px}
+.nav{display:flex;flex-wrap:wrap;gap:6px 16px;padding:6px 0 10px;border-bottom:1px solid var(--line);margin-bottom:6px;font-size:14px}.nav a{text-decoration:none;color:var(--muted,var(--ink2,#46525e))}.nav a.on{color:var(--accent);font-weight:600}
 </style>
 <link rel="icon" type="image/png" href="/logo.png">
 <link rel="apple-touch-icon" href="/logo.png">
@@ -81,6 +82,7 @@ ol.steps{margin:0 0 10px;padding-left:20px} ol.steps li{margin:0 0 8px}
 </head>
 <body>
 <div class="wrap">
+  <!--NAV-->
   <div class="top"><div><h1 id="title">Екотек Інвест</h1>
   <div class="sub" id="asof"></div></div><!--DONATE--></div>
 
@@ -132,6 +134,12 @@ ol.steps{margin:0 0 10px;padding-left:20px} ol.steps li{margin:0 0 8px}
   <p class="note">Загальний дохід − усього витрат − податок на прибуток = база виплат. Донарахований податок — повернення раніше утриманого податку у складі доходу.</p>
 
   <details><summary>Перевірки звітів на узгодженість</summary><div class="card scroll"><table id="t_chk"></table></div></details>  <div class="note" id="warn"></div>
+  <h2 style="margin-top:26px">Про дашборд</h2>
+  <div class="card" style="line-height:1.65">
+    <p>Це незалежний інформаційний дашборд для інвесторів кооперативу «Екотек Інвест 1» — спільного проєкту з накопичувачами енергії в Україні. Він збирає в одному місці опубліковані звіти кооперативу та повідомлення з чату інвесторів, перевіряє їх на узгодженість і показує фактичні виплати, річну дохідність проєкту та інвестора, а також прогноз виплати за поточний квартал.</p>
+    <p>Ви можете вказати власну суму інвестиції, частку, дату початку й оцінку паю — і одразу побачити особистий розрахунок. Дохідність проєкту рахується за курсом НБУ, як у звітах компанії, а доларова дохідність інвестора — за курсом Приватбанку, за яким гривню реально конвертують. Фінальні дані зі звітів кооперативу відрізняються від попередніх (з чату) та прогнозних, і в таблицях вони позначені окремо.</p>
+    <p>Детальніше: <a href="/about">про проєкт і схему розподілу прибутку</a>, <a href="/how-it-works">методика розрахунків</a>, <a href="/faq">питання й відповіді</a> та <a href="/privacy">політика конфіденційності</a>. Сайт не є офіційним ресурсом кооперативу й не дає інвестиційних порад.</p>
+  </div>
 </div>
 
 <script>
